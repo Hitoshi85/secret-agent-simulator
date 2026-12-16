@@ -141,3 +141,20 @@ export function skyTex(stops) {
   g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
   return finish(c, false);
 }
+
+// The night sky over Florence: deep blue to a faint orange city glow at the horizon, with stars.
+export function nightSkyTex() {
+  const [c, g] = canvas(512, 256), gr = g.createLinearGradient(0, 0, 0, 256);
+  [['#03060f', 0], ['#081226', 0.45], ['#15213d', 0.75], ['#3a3346', 0.92], ['#5a4636', 1]].forEach(([s, k]) => gr.addColorStop(k, s));
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 420; i++) { const y = rnd() ** 1.6 * 200, a = 0.25 + rnd() * 0.75 * (1 - y / 220); g.fillStyle = `rgba(235,240,255,${a.toFixed(2)})`; g.fillRect(rnd() * 512, y, rnd() < 0.08 ? 2 : 1, 1); }
+  const t = finish(c, false); t.wrapS = THREE.RepeatWrapping; return t;
+}
+
+// A soft round glow for lit windows, street lamps and lights seen from afar.
+export function glowTex() {
+  const [c, g] = canvas(64, 64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return finish(c, false);
+}
