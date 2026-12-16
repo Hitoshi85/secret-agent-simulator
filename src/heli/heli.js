@@ -256,6 +256,6 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
   addEventListener('keyup', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k) input.keys[k] = false; });
   addEventListener('blur', () => { input.keys = { left: false, right: false, climb: false }; pointers.clear(); zones(); });
   document.addEventListener('click', (e) => { const b = e.target.closest('button[data-heli]'); if (b) c.action(b.dataset.heli); });
-  c.input = input; c.toast = toast; c.me = me; c.him = him; c.CRUISE = CRUISE;
+  c.input = input; c.toast = toast; c.me = me; c.him = him; c.camera = camera; c.CRUISE = CRUISE;
   return c;
 }
