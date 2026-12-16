@@ -123,7 +123,7 @@ export function flyVillain(c, route, dt, gap, playerV, tune = {}) {
     for (const o of OBSTACLES) { const rr = o.box ? 26 : o.r(0) + 10; if (Math.hypot(x - o.x, z - o.z) < rr) lift = Math.max(lift, o.top + 10); }
   }
   let target = (tune.top || TOP) * 0.98;
-  if (gap > 220) target *= 0.6; else if (gap > 120) target *= 0.82; else if (gap < 35) target = Math.min(TOP + 6, playerV + 5);
+  if (gap > 220) target *= 0.6; else if (gap > 120) target *= 0.82; else if (gap < 35) target = Math.min((tune.top || TOP) + 6, playerV + 5);
   if (c.s > route.end + 20) target = 0;
   c.v += Math.max(-14, Math.min(8, (target - c.v) * 1.5)) * dt;
   const dd = (weave - c.d) * Math.min(1, dt * 1.5);

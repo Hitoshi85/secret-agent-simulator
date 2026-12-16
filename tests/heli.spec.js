@@ -97,3 +97,22 @@ test('the feel variants change his speed and weave', async ({ page }) => {
   const fast = await page.evaluate(() => { const A = window.__agent; A.paused = true; A.act('chase'); return A.heli.tune.top; });
   expect(fast).toBe(48);
 });
+
+test('quitting from a paused flight card leaves the game unpaused for the next Take off', async ({ page }) => {
+  const errors = await open(page, '?case=heli');
+  const r = await page.evaluate(() => {
+    const A = window.__agent; A.paused = true; A.act('chase');
+    A.act('pause'); const pausedOnCard = A.state.paused;
+    A.heli.action('quit');
+    const out = { pausedOnCard, paused: A.state.paused, overlay: !document.getElementById('paused').hidden, state: A.state.state };
+    A.act('chase'); A.heli.action('go'); for (let i = 0; i < 120; i++) A.step(1 / 30);
+    out.after = A.heli.status;
+    return out;
+  });
+  expect(r.pausedOnCard).toBe(true);
+  expect(r.state).toBe('title');
+  expect(r.paused, 'unpaused on the title').toBe(false);
+  expect(r.overlay, 'no Paused overlay behind the title').toBe(false);
+  expect(r.after, 'the next count runs into flying').toBe('flying');
+  expect(errors).toEqual([]);
+});

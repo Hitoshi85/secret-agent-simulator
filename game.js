@@ -117,7 +117,7 @@ function act(action, a, b, c) {
     }
     case 'heli': { // the bonus night flight; it ends back on the title
       if (state.state !== 'title') return false;
-      if (!heli) { heli = makeHeli({ renderer, scene, sky, sun, hemi, toast, variant: params.get('variant'), onDone: () => { state.state = 'title'; show('title', true); } }); heli.resize(innerWidth, innerHeight); }
+      if (!heli) { heli = makeHeli({ renderer, scene, sky, sun, hemi, toast, variant: params.get('variant'), onDone: () => { if (state.paused) act('pause'); state.state = 'title'; show('title', true); } }); heli.resize(innerWidth, innerHeight); }
       state.state = 'heli'; show('title', false); heli.start(); return true;
     }
     case 'start': if (state.state === 'title' && !bonus) { openCase(); state.state = 'playing'; show('title', false); toCaseStart(); caseView.caseFile(); } return true;
