@@ -147,6 +147,7 @@ test('Skip to Florence leaves the chase and opens the case in Florence', async (
   await page.goto('/index.html');
   await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });
   await page.click('#begin');
+  await page.click('#scene .skip');
   await expect(page.locator('#chaseCard')).toBeVisible();
   await page.click('#chaseBody [data-chase="skip"]');
   await expect(page.locator('#chaseCard')).toBeHidden();
@@ -155,11 +156,47 @@ test('Skip to Florence leaves the chase and opens the case in Florence', async (
   await expect(page.locator('#casesheet')).toBeVisible();
 });
 
+test('Begin opens the story scene: five shots of the stolen Birth of Venus loaded into the off-roader, tap by tap, then the handler call', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/index.html');
+  await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });
+  await page.evaluate(() => { window.__agent.paused = true; });
+  await page.click('#begin');
+  const seen = [];
+  for (let k = 0; k < 5; k++) {
+    const r = await page.evaluate(() => {
+      const A = window.__agent, I = A.chase.intro, line = document.getElementById('sceneLine').textContent;
+      const before = I.parts.crate.position.clone(); for (let i = 0; i < 60; i++) A.step(1 / 30); A.render();
+      return { status: A.chase.status, shot: I.shot, line, who: document.getElementById('sceneWho').textContent, hud: getComputedStyle(document.getElementById('hud')).display,
+        moved: I.parts.crate.position.distanceTo(before), crate: I.parts.crate.visible };
+    });
+    seen.push(r);
+    expect(r.status).toBe('scene');
+    expect(r.shot).toBe(k);
+    expect(r.hud, 'no driving HUD during the scene').toBe('none');
+    await page.click('#scene', { position: { x: 120, y: 300 } }); // a tap anywhere goes on
+  }
+  const all = seen.map((r) => r.line).join(' ');
+  expect(all).toContain('Uffizi');
+  expect(all).toContain('Birth of Venus');
+  expect(seen[1].moved, 'the movers carry the crate to the car').toBeGreaterThan(0.5);
+  expect(seen[4].crate, 'the crate is inside by the last shot').toBe(false);
+  await expect(page.locator('#scene')).toBeHidden();
+  await expect(page.locator('#chaseBody')).toContainText('Birth of Venus');
+  const after = await page.evaluate(() => { const A = window.__agent; return { status: A.chase.status, intro: A.chase.intro.status, inscene: document.body.classList.contains('inscene') }; });
+  expect(after).toEqual({ status: 'card', intro: 'off', inscene: false });
+  expect(errors).toEqual([]);
+});
+
 test('the handler call, the stage card, a 3-2-1 count, and the route map when paused', async ({ page }) => {
   await page.goto('/index.html');
   await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });
   await page.evaluate(() => { window.__agent.paused = true; });
   await page.click('#begin');
+  await expect(page.locator('#scene'), 'the story scene comes first').toBeVisible();
+  await page.click('#scene .skip');
+  await expect(page.locator('#scene')).toBeHidden();
   await expect(page.locator('#chaseBody')).toContainText('PHONE · HANDLER', { ignoreCase: true });
   await expect(page.locator('#chaseBody'), 'a dealer, never a case-specific item, so it fits either case').toContainText('dealer in stolen art');
   await expect(page.locator('#chaseBody')).not.toContainText('ledger');
@@ -227,5 +264,19 @@ test.describe('on a phone', () => {
       expect(t.triangles).toBeLessThanOrEqual(400000);
       expect(t.step).toBeLessThanOrEqual(4);
     }
+  });
+
+  test('every shot of the story scene stays within 250 draw calls and 400k triangles', async ({ page }) => {
+    await page.goto('/index.html');
+    await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });
+    const t = await page.evaluate(() => {
+      const A = window.__agent; A.paused = true; A.act('chase');
+      let calls = 0, triangles = 0;
+      for (let k = 0; k < 5; k++) { for (let i = 0; i < 45; i++) A.step(1 / 30); A.render(); calls = Math.max(calls, A.stats.calls); triangles = Math.max(triangles, A.stats.triangles); A.chase.action('scene'); }
+      return { calls, triangles };
+    });
+    console.log(`story scene: ${t.calls} calls, ${t.triangles} triangles`);
+    expect(t.calls).toBeLessThanOrEqual(250);
+    expect(t.triangles).toBeLessThanOrEqual(400000);
   });
 });

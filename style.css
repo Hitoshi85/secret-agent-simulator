@@ -256,3 +256,20 @@ body.chasing .chasehelp { top: calc(170px + env(safe-area-inset-top)); bottom: a
 .atile span { display: block; font-size: 10.5px; line-height: 1.15; color: #2a2118; min-height: 24px; }
 .atile.off { background: transparent; border-style: dashed; }
 .atile.off span { color: #a8977c; }
+
+/* The story scene before the chase: letterbox bars, the speaker and line at the bottom, tap anywhere */
+#scene { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; }
+#scene[hidden] { display: none; }
+#scene .lb { background: #07080a; }
+#scene .lbt { height: calc(9vh + env(safe-area-inset-top)); }
+#scene .lbb { min-height: 25vh; padding: 14px 22px calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box; color: #ece6da; background: linear-gradient(180deg, rgba(7, 8, 10, .0), #07080a 22px); }
+#scene .kicker { margin: 6px 0 8px; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #e8c45c; }
+#scene .kicker[hidden] { display: none; }
+#scene .who { margin: 0 0 4px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #9aa4b5; }
+#sceneLine { margin: 0; font: 19px/1.38 Georgia, "Times New Roman", serif; }
+#sceneLine b { color: #f3d98a; font-weight: normal; font-style: italic; }
+#scene .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 12px; color: #9aa4b5; }
+#sceneDots i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3a4250; margin-right: 6px; }
+#sceneDots i.on { background: #e8c45c; }
+#scene .skip { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(20, 16, 12, .5); color: #ece6da; font-size: 14px; }
+body.inscene #hud { display: none; }
