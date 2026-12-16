@@ -238,7 +238,7 @@ export function makeChase({ renderer, onDone, toast }) {
   addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && c.status !== 'off') { input.keys[k] = true; e.preventDefault(); } });
   addEventListener('keyup', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k) input.keys[k] = false; });
   addEventListener('blur', () => { input.keys = { left: false, right: false, brake: false }; pointers.clear(); zones(); });
-  document.addEventListener('click', (e) => { const b = e.target.closest('button[data-chase]'); if (b) c.action(b.dataset.chase); else if (e.target.closest('#scene')) c.action('scene'); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('button[data-chase]'); if (b) c.action(b.dataset.chase); else if (e.target.closest('#scene') && $('paused').hidden) c.action('scene'); }); // never a tap through the Paused sheet
   c.input = input; c.toast = toast;
   c.fiat = fiat; c.intro = intro; // for tests
   return c;

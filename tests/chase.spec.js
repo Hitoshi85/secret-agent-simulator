@@ -189,6 +189,19 @@ test('Begin opens the story scene: five shots of the stolen Birth of Venus loade
   expect(errors).toEqual([]);
 });
 
+test('pausing mid-scene shows the Paused sheet above the scene, and Resume resumes without skipping a shot', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/index.html');
+  await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });
+  await page.evaluate(() => { const A = window.__agent; A.paused = true; A.act('chase'); A.chase.action('scene'); A.act('pause'); });
+  await expect(page.locator('#paused')).toBeVisible();
+  const top = await page.evaluate(() => { const b = document.querySelector('#paused [data-act="pause"]').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest('#paused') !== null; });
+  expect(top, 'Resume is not covered by the letterbox').toBe(true);
+  await page.click('#paused [data-act="pause"]');
+  const r = await page.evaluate(() => { const A = window.__agent; return { paused: A.state.paused, status: A.chase.status, shot: A.chase.intro.shot }; });
+  expect(r).toEqual({ paused: false, status: 'scene', shot: 1 });
+});
+
 test('the handler call, the stage card, a 3-2-1 count, and the route map when paused', async ({ page }) => {
   await page.goto('/index.html');
   await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });

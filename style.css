@@ -273,3 +273,4 @@ body.chasing .chasehelp { top: calc(170px + env(safe-area-inset-top)); bottom: a
 #sceneDots i.on { background: #e8c45c; }
 #scene .skip { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(20, 16, 12, .5); color: #ece6da; font-size: 14px; }
 body.inscene #hud { display: none; }
+#paused { z-index: 6; } /* the Paused sheet (auto-pause when the phone locks) sits above the story scene */
