@@ -204,6 +204,7 @@ test('Case 02 is the default and the title picks Case 01; Begin still offers the
   expect(await page.evaluate(() => window.__agent.stats.lastFeedbackUrl)).toContain('Mode%3A+title');
   expect(errors, 'no page errors on the title').toEqual([]);
   await page.click('#begin');
+  await page.click('#scene .skip'); // the story scene before the handler's call
   await expect(page.locator('#chaseCard')).toBeVisible();
   await page.click('#chaseBody [data-chase="skip"]');
   await expect(page.locator('#casesheet')).toContainText('Compass Ledger');

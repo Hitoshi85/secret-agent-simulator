@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { skyTex } from '../world/textures.js';
 import { buildStage, sampleRoad, STAGES } from './land.js';
 import { makeCar, makeSUV, makeTraffic } from './cars.js';
+import { makeIntro } from './intro.js';
 import { newCar, drivePlayer, driveSUV, bump, moveTraffic, sightStep, secondsLeft, clearView, KMH } from './drive.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,10 +36,12 @@ export function makeChase({ renderer, onDone, toast }) {
   scene.add(fiat, suv, ...traffic);
   for (const o of [fiat, suv, ...traffic]) o.rotation.order = 'YZX';
 
+  const intro = makeIntro({ scene, camera, suv });
   const c = { stage: 0, status: 'off', player: null, suv: null, traffic: [], sight: null, gap: 0, clock: 0, total: 0, steer: 0, brake: false, world: null, road: null, best: 1e9 };
   const input = { left: 0, right: 0, keys: { left: false, right: false, brake: false }, brakeBtn: false };
 
   function load(k) {
+    endScene();
     if (c.world) { scene.remove(c.world.group); c.world.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); }
@@ -115,16 +118,24 @@ export function makeChase({ renderer, onDone, toast }) {
     <button type="button" data-chase="go">Drive</button><button type="button" class="close" data-chase="skip">Skip to Florence</button>`);
 
   // Flow: the handler's call, then each stage card, driving, and the end cards.
+  // The story scene first (the crate loaded into the off-roader), then the handler's call.
+  function endScene() { if (intro.status !== 'off') intro.stop(); document.body.classList.remove('inscene'); }
   c.start = () => {
     document.body.classList.add('chasing'); $('chase').hidden = false; c.total = 0; c.closest = 1e9; c.lostCount = 0;
-    c.seed = 1 + Math.floor(Math.random() * 1e6); load(0); c.status = 'card'; // a new road every run
-    card(`<div class="gadget"><p class="kicker">Phone · Handler</p><p class="msg">A black off-roader just left Pienza with a dealer in stolen art inside. He's heading for Florence, and something there is on his list.</p>
+    c.seed = 1 + Math.floor(Math.random() * 1e6); load(0); // a new road every run
+    card(''); c.status = 'scene'; document.body.classList.add('inscene'); intro.start(c.road);
+  };
+  function handlerCard() {
+    endScene(); place(); fitCam(true); c.status = 'card';
+    card(`<div class="gadget"><p class="kicker">Phone · Handler</p><p class="msg">That's him: a dealer in stolen art, with the Birth of Venus in the back of a black off-roader. He's heading for Florence, and the buyer is waiting there.</p>
       <p class="msg">The little red car by the gate is yours. Keys are under the sun visor. <b>Don't lose sight of him.</b></p>
       <p class="small">Hold the left or right side of the screen to steer (or ← → / A D). The car drives itself forward; Brake is at the bottom (Space).</p>
       <button type="button" data-chase="stage">Drive</button><button type="button" class="close" data-chase="skip">Skip to Florence</button></div>`);
-  };
+  }
   c.action = (a) => {
-    if (a === 'stage') { c.status = 'card'; stageCard(c.stage); return true; }
+    if (a === 'scene') { if (c.status === 'scene' && intro.next()) handlerCard(); return true; } // a tap: the next shot
+    if (a === 'sceneskip') { if (c.status === 'scene') handlerCard(); return true; }
+    if (a === 'stage') { if (c.status === 'scene') { endScene(); place(); fitCam(true); } c.status = 'card'; stageCard(c.stage); return true; }
     if (a === 'go') { card(''); c.status = 'count'; c.count = 3; return true; } // 3-2-1, then drive
     if (a === 'drive') { card(''); c.status = 'driving'; return true; }
     if (a === 'retry') { load(c.stage); stageCard(c.stage); c.status = 'card'; return true; }
@@ -132,7 +143,7 @@ export function makeChase({ renderer, onDone, toast }) {
     if (a === 'skip' || a === 'foot') { c.stop(); onDone(); return true; }
     return false;
   };
-  c.stop = () => { c.status = 'off'; card(''); $('chase').hidden = true; document.body.classList.remove('chasing'); $('locName').textContent = 'Piazza del Duomo'; };
+  c.stop = () => { endScene(); c.status = 'off'; card(''); $('chase').hidden = true; document.body.classList.remove('chasing'); $('locName').textContent = 'Piazza del Duomo'; };
   function finishStage(why) {
     if (c.stage < PLAY - 1) { c.status = 'card'; card(`<p class="kicker">Stage ${c.stage + 1} of 3 done</p><h2>Still on his tail</h2><p>Gap ${Math.round(c.gap)} m. ${STAGES[c.stage + 1].name} next.</p><button type="button" data-chase="next">Next stage</button>`); return; }
     c.status = 'done';
@@ -147,6 +158,7 @@ export function makeChase({ renderer, onDone, toast }) {
   c.step = (dt, w, h) => {
     const cnt = $('cCount');
     if (c.status === 'count') { c.count -= dt; cnt.textContent = Math.ceil(c.count); if (c.count <= 0) { c.status = 'driving'; cnt.textContent = ''; } }
+    if (c.status === 'scene') { intro.step(dt); sky.position.copy(camera.position); return; }
     if (c.status !== 'driving') { place(); fitCam(false); return; }
     c.clock += dt; c.total += dt;
     const k = input.keys;
@@ -206,9 +218,9 @@ export function makeChase({ renderer, onDone, toast }) {
   addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && c.status !== 'off') { input.keys[k] = true; e.preventDefault(); } });
   addEventListener('keyup', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k) input.keys[k] = false; });
   addEventListener('blur', () => { input.keys = { left: false, right: false, brake: false }; pointers.clear(); zones(); });
-  document.addEventListener('click', (e) => { const b = e.target.closest('button[data-chase]'); if (b) c.action(b.dataset.chase); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('button[data-chase]'); if (b) c.action(b.dataset.chase); else if (e.target.closest('#scene') && $('paused').hidden) c.action('scene'); }); // never a tap through the Paused sheet
   c.input = input; c.toast = toast;
-  c.fiat = fiat; // for tests
+  c.fiat = fiat; c.intro = intro; // for tests
   return c;
 }
 
