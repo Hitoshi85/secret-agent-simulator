@@ -21,7 +21,7 @@ export function makeScene() {
   sky.renderOrder = -1; scene.add(sky);
   scene.fog = new THREE.Fog('#e6d9c3', 220, 1100);
 
-  scene.add(new THREE.HemisphereLight('#fff4e0', '#8a7560', 1.35));
+  const hemi = new THREE.HemisphereLight('#fff4e0', '#8a7560', 1.35); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffe8c4', 2.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -45,5 +45,5 @@ export function makeScene() {
     sun.target.position.set(x, 0, z);
     sun.position.set(x + SUN_DIR.x * 300, SUN_DIR.y * 300, z + SUN_DIR.z * 300);
   };
-  return { scene, sun, sky, followSun };
+  return { scene, sun, sky, hemi, followSun };
 }
