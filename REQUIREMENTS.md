@@ -104,7 +104,7 @@ Newest at the bottom, latest 20 rows only: when a new row would make 21, move th
 | 2026-11-26 | "Pick up items (cats, Florence food, etc.)" and "Have stray cats based on Heat". Cards: "Collectibles only"; "More cats as Heat rises"; "Case 02 only"; "Cats, food and souvenirs" (album kept on the phone); mockups: "Build as shown". | R29, issue #75, PR #77: stray cats (2 at Heat 0, 2 more per point), nine food and souvenir stalls, finds cards and an Album page in the Notebook. Mockups in `docs/mockups/case-02-finds/`. |
 | 2026-11-26 | "Make running in both cases twice as fast". Card: "Walking and running". | R6: walking 8.4 m/s (was 4.2) and running 16.8 m/s (was 8.4) in both cases; `?variant=speed1.5` / `speed2.5` try 1.5x or 2.5x, with the playtester's times in the PR. PR #79. |
 | 2026-11-26 | "More frequent items to be picked up throughout the city" and "Start in Piazza Della Signoria, not Duomo". Card: "Both cases". | R29: both cases start in Signoria; three playable stall counts on dev (`?variant=items2`, `items3`, `items4`) for Hitoshi to pick by playing, issue #82, PR #83. |
-| 2026-12-16 | "Add a story scene before the car chase showing stolen art being loaded into the G wagon." Cards: a famous Uffizi painting; watch from hiding (rooftop or alley); a pure cutscene. Mockup card: "Swap to Birth of Venus", then "Proceed with PR". | R30, issue #94: five-shot cutscene before the handler's call, PR #PRNUM. |
+| 2026-12-16 | "Add a story scene before the car chase showing stolen art being loaded into the G wagon." Cards: a famous Uffizi painting; watch from hiding (rooftop or alley); a pure cutscene. Mockup card: "Swap to Birth of Venus", then "Proceed with PR". | R30, issue #94: five-shot cutscene before the handler's call, PR #96. |
 
 ## 4. Open backlog
 
@@ -127,7 +127,7 @@ Add the `ready` label to an issue to start it.
 | #82 | More stalls around the city (variants) and a Signoria start (R29) | In progress (#83) |
 | #63 | Painted noir characters: portraits on the cards, joined limbs and painted faces on the walkers (R26) | Done (#66) |
 | #73 | Case 02: phone a friend for more detailed hints (R28) | In progress (#76) |
-| #94 | Story scene before the car chase: stolen art loaded into the off-roader (R30) | In progress (#PRNUM) |
+| #94 | Story scene before the car chase: stolen art loaded into the off-roader (R30) | In progress (#96) |
 
 ## 5. Ideas mentioned, not yet requested
 
