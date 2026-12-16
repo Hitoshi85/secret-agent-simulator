@@ -77,27 +77,7 @@ export function makeChase({ renderer, onDone, toast }) {
     sky.position.copy(camera.position);
   }
 
-  // HUD: speedometer dial drawn once, needle and number each frame.
-  const sp = $('cSpeedo'), sctx = sp.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
-  sp.width = sp.height = 104 * dpr;
-  const ang = (k) => (225 - 270 * k / 160) * Math.PI / 180;
-  let lastKmh = -1;
-  function speedo(kmh) {
-    if (kmh === lastKmh) return; lastKmh = kmh;
-    const g = sctx; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 104, 104);
-    g.fillStyle = 'rgba(16,20,27,.86)'; g.strokeStyle = '#f4ecdc'; g.lineWidth = 2.5; g.beginPath(); g.arc(52, 54, 48, 0, 7); g.fill(); g.stroke();
-    for (let k = 0; k <= 160; k += 10) {
-      const a = ang(k), big = k % 40 === 0, r0 = 42, rr = big ? 33 : 37;
-      g.strokeStyle = k >= 140 ? '#e0572c' : '#f4ecdc'; g.lineWidth = big ? 2 : 1;
-      g.beginPath(); g.moveTo(52 + Math.cos(a) * r0, 54 - Math.sin(a) * r0); g.lineTo(52 + Math.cos(a) * rr, 54 - Math.sin(a) * rr); g.stroke();
-      if (big && k > 0 && k < 160) { g.fillStyle = '#c9c1b0'; g.font = '9px Helvetica'; g.textAlign = 'center'; g.fillText(k, 52 + Math.cos(a) * 24, 54 - Math.sin(a) * 24 + 3); }
-    }
-    const a = ang(Math.min(160, kmh)); g.strokeStyle = '#e8c45c'; g.lineWidth = 3; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(52, 54); g.lineTo(52 + Math.cos(a) * 38, 54 - Math.sin(a) * 38); g.stroke();
-    g.fillStyle = '#e8c45c'; g.beginPath(); g.arc(52, 54, 5, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.font = 'bold 17px Helvetica'; g.textAlign = 'center'; g.fillText(kmh, 52, 82);
-    g.fillStyle = '#c9c1b0'; g.font = '7.5px Helvetica'; g.fillText('KM/H', 52, 92);
-  }
+  const speedo = speedometer($('cSpeedo'));
 
   // The gap: a gold tag over the off-roader, or at the screen edge pointing to him.
   function tag(w, h) {
@@ -242,4 +222,28 @@ export function makeChase({ renderer, onDone, toast }) {
   c.input = input; c.toast = toast;
   c.fiat = fiat; c.intro = intro; // for tests
   return c;
+}
+
+// HUD: the speedometer dial (the car and the helicopter share it), redrawn only when the number changes.
+export function speedometer(sp) {
+  const sctx = sp.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  sp.width = sp.height = 104 * dpr;
+  const ang = (k) => (225 - 270 * k / 160) * Math.PI / 180;
+  let lastKmh = -1;
+  return function speedo(kmh) {
+    if (kmh === lastKmh) return; lastKmh = kmh;
+    const g = sctx; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 104, 104);
+    g.fillStyle = 'rgba(16,20,27,.86)'; g.strokeStyle = '#f4ecdc'; g.lineWidth = 2.5; g.beginPath(); g.arc(52, 54, 48, 0, 7); g.fill(); g.stroke();
+    for (let k = 0; k <= 160; k += 10) {
+      const a = ang(k), big = k % 40 === 0, r0 = 42, rr = big ? 33 : 37;
+      g.strokeStyle = k >= 140 ? '#e0572c' : '#f4ecdc'; g.lineWidth = big ? 2 : 1;
+      g.beginPath(); g.moveTo(52 + Math.cos(a) * r0, 54 - Math.sin(a) * r0); g.lineTo(52 + Math.cos(a) * rr, 54 - Math.sin(a) * rr); g.stroke();
+      if (big && k > 0 && k < 160) { g.fillStyle = '#c9c1b0'; g.font = '9px Helvetica'; g.textAlign = 'center'; g.fillText(k, 52 + Math.cos(a) * 24, 54 - Math.sin(a) * 24 + 3); }
+    }
+    const a = ang(Math.min(160, kmh)); g.strokeStyle = '#e8c45c'; g.lineWidth = 3; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(52, 54); g.lineTo(52 + Math.cos(a) * 38, 54 - Math.sin(a) * 38); g.stroke();
+    g.fillStyle = '#e8c45c'; g.beginPath(); g.arc(52, 54, 5, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 17px Helvetica'; g.textAlign = 'center'; g.fillText(kmh, 52, 82);
+    g.fillStyle = '#c9c1b0'; g.font = '7.5px Helvetica'; g.fillText('KM/H', 52, 92);
+  };
 }
