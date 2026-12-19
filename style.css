@@ -289,3 +289,24 @@ body.heli #cDown.on, body.heli #cBrake.on { background: #2f6fd0; border-color: #
 .sheet #cases button.bonus[aria-pressed="true"] { border-style: solid; background: #e6ecf5; }
 #cases button.bonus .no { color: #2f5d8a; }
 #title .sheet button[hidden] { display: none; }
+/* The Maui mission (src/maui/maui.js): the chase HUD with Climb/Dive, Descend/Pull, a centre Jump button and a freefall altimeter. */
+.sheet #cases button.mission { background: #fbf3e6; }
+.sheet #cases button.mission[aria-pressed="true"] { background: #f6e1c6; }
+#cases button.mission .no { color: #b8602a; }
+.mauihelp, #mJump, #mBand { display: none; }
+body.maui .chasehelp { display: none; }
+body.maui .mauihelp { display: block; top: calc(170px + env(safe-area-inset-top)); bottom: auto; }
+@media (hover: none), (pointer: coarse) { body.maui .mauihelp { display: none; } }
+body.maui #cSpeedo, body.maui #cWheel { display: none; }
+body.maui .calt { display: block; position: absolute; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 10px; background: rgba(16, 20, 27, .72); color: #ffe2b8; font: 700 12px -apple-system, Helvetica, sans-serif; letter-spacing: 1px; }
+body.maui #mJump:not([hidden]) { display: block; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom)); width: min(120px, calc(100vw - 250px)); min-height: 54px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(16, 20, 27, .6); color: rgba(255, 255, 255, .5); font: 700 17px -apple-system, Helvetica, sans-serif; pointer-events: auto; touch-action: none; }
+body.maui #mJump.ready, body.maui #cDown.ready { background: #e8c45c; color: #1b1f26; border-color: #e8c45c; box-shadow: 0 0 22px rgba(232, 196, 92, .6); }
+body.maui #cBrake.on, body.maui #cDown.on { background: #1f6f8b; border-color: #7ac8e0; box-shadow: 0 0 18px rgba(122, 200, 224, .5); }
+.cpill.go { background: #3f9a5a; color: #fff; letter-spacing: 2px; }
+body.maui #mBand:not([hidden]) { display: block; position: absolute; left: 14px; top: calc(150px + env(safe-area-inset-top)); width: 40px; height: 260px; border-radius: 12px; background: rgba(16, 20, 27, .55); }
+#mBand .band { position: absolute; left: 4px; right: 4px; top: var(--top); height: var(--h); background: rgba(63, 154, 90, .85); border-radius: 4px; }
+#mBand.in .band { background: #4fd07a; box-shadow: 0 0 14px #4fd07a; }
+#mBand .bar { position: absolute; left: -6px; right: -6px; top: var(--me); height: 3px; background: #fff; box-shadow: 0 0 6px #fff; }
+#mBand .me { position: absolute; left: 48px; top: calc(var(--me) - 8px); font: 700 11px -apple-system, Helvetica, sans-serif; white-space: nowrap; color: #fff; text-shadow: 0 1px 3px #000; }
+#mBand .lbl { position: absolute; left: 48px; top: calc(var(--top) + var(--h) / 2 - 6px); font: 700 10px -apple-system, Helvetica, sans-serif; letter-spacing: 1px; color: #8fe0a6; }
+#chase.cut > *:not(#cPill) { display: none; }

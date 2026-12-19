@@ -1,0 +1,232 @@
+// The Maui mission on screen: its own sunny scene and camera, and the chase HUD reused. Fly the
+// transport to the marked drop zone (hold either side to bank, Climb or Descend to jump height) and press Jump; a short cutscene runs
+// down the cargo hold and off the ramp; then freefall: steer, hold Dive to fall and move faster, and
+// press Pull inside the green band of the altimeter. Too early or too late is a short fail card and
+// a retry of the freefall alone. The canopy and the boat run follow in later stages.
+import * as THREE from 'three';
+import { makeFigure, setPose } from '../people/figure.js';
+import { buildIsland, SUN } from './island.js';
+import { makePlane, makeHold, makeDiver, makeBoat } from './craft.js';
+import { newPlane, flyPlane, zoneBearing, newDiver, fall, pull, band, boatAt, jumpHeight, DZ, JUMP, TUNE, DROP_VARIANTS, KMH } from './drop.js';
+
+const $ = (id) => document.getElementById(id);
+const v3 = new THREE.Vector3(), look = new THREE.Vector3();
+export const CUTSCENE = 10;
+const PLANE_MAX = 3000; // the altimeter's scale in freefall // seconds from the green light to clear of the ramp
+
+export function makeMaui({ renderer, onDone, toast, variant }) {
+  const tune = { ...TUNE, ...DROP_VARIANTS[variant] };
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
+  const { sky, sun, sunAt, zone } = buildIsland(scene);
+  const plane = makePlane(), hold = makeHold(), diver = makeDiver(), boat = makeBoat();
+  const runner = makeFigure({ skin: '#c99a78', hair: '#1a1a1a', top: '#1f2a33', bottom: '#1f2a33', shoe: '#111111', suit: true, scale: 1, skirt: false, coat: false, longHair: false, bag: null });
+  runner.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.2), new THREE.MeshStandardMaterial({ color: '#2d3a26' })));
+  runner.children[0].position.set(0, 1.25, 0.16);
+  const rig = new THREE.Group(); rig.add(hold, runner); rig.visible = false;
+  diver.rotation.order = 'YXZ';
+  scene.add(plane, rig, diver, boat);
+
+  const c = { status: 'off', stage: 'plane', plane: null, diver: null, boat: {}, jump: null, clock: 0, total: 0, scene: 0, steer: 0, wheel: 0, dive: false, tune, variant: variant || 'normal', fails: 0 };
+  const input = { left: 0, right: 0, keys: { left: false, right: false, dive: false, climb: false, down: false }, diveBtn: false, downBtn: false };
+
+  function placePlane() {
+    const p = c.plane; plane.position.set(p.x, p.y, p.z); plane.rotation.set(0, -p.heading, -p.bank);
+  }
+  function loadPlane() { zone.visible = true; $('chase').classList.remove('cut'); $('locName').textContent = 'Over Maui'; c.plane = newPlane(); c.stage = 'plane'; plane.visible = true; diver.visible = false; rig.visible = false; placePlane(); fitCam(true); }
+  function loadFall() {
+    zone.visible = false; $('chase').classList.remove('cut'); $('locName').textContent = 'Above Maui';
+    c.diver = newDiver(c.jump); c.stage = 'fall'; c.fallT = 0; diver.visible = true; rig.visible = false;
+    c.plane = { ...c.jump }; plane.visible = true; placeFall(); fitCam(true);
+  }
+  function placeFall() {
+    const k = c.diver; diver.position.set(k.x, k.y, k.z);
+    diver.rotation.set(k.dive ? -0.5 : 0, -k.heading, -c.wheel * 0.35);
+    boatAt(c.fallT, c.boat); boat.position.set(c.boat.x, 0, c.boat.z); boat.rotation.y = 0;
+  }
+
+  function fitCam(snap) {
+    let target;
+    if (c.stage === 'plane') {
+      const p = c.plane, fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
+      // Looks further down as the ring comes close, so it stays on screen under the nose.
+      const near = Math.min(1, Math.max(0, (1600 - p.dz) / 1400)); // 0 far out, 1 over the ring: the camera rises over the tail
+      v3.set(p.x - fx * (62 - near * 20), p.y + 18 + near * 50, p.z - fz * (62 - near * 20)); target = look.set(p.x + fx * 400, p.y - 170 - near * 560, p.z + fz * 400);
+    } else if (c.stage === 'hold') {
+      v3.set(0.3, 0.3, 6.5); rig.localToWorld(v3); target = look.set(0, -0.8, -14); rig.localToWorld(look);
+    } else {
+      const k = c.diver, fx = Math.sin(k.heading), fz = -Math.cos(k.heading);
+      v3.set(k.x - fx * 6, k.y + 7.5, k.z - fz * 6); target = look.set(k.x + fx * 22, k.y - 40, k.z + fz * 22);
+    }
+    if (snap || c.stage === 'hold') camera.position.copy(v3); else camera.position.lerp(v3, 0.2);
+    camera.lookAt(target); sky.position.copy(camera.position); sunAt(camera.position);
+    const f = c.stage === 'plane' ? plane.position : c.stage === 'hold' ? camera.position : diver.position;
+    sun.target.position.copy(f); sun.position.copy(f).addScaledVector(SUN, 600);
+  }
+
+  // The gold distance tag over the drop zone (plane) or the boat (freefall).
+  function tag(w, h, x, y, z, text) {
+    const t = $('cTag'); v3.set(x, y, z).project(camera);
+    const on = v3.z < 1 && Math.abs(v3.x) < 0.95 && v3.y < 0.95 && v3.y > -0.9;
+    t.textContent = `${on ? '' : v3.z >= 1 || v3.y <= -0.9 ? '▼ ' : v3.y >= 0.95 ? '▲ ' : v3.x < 0 ? '◀ ' : '▶ '}${text}`;
+    const px = (v3.x + 1) / 2 * w, sx = Math.max(44, Math.min(w - 44, v3.z >= 1 ? w - px : px)), sy = Math.max(180, Math.min(h * 0.7, (1 - v3.y) / 2 * h));
+    t.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+    t.classList.toggle('edge', !on);
+  }
+  const km = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+  function pill(cls, text) { const p = $('cPill'); p.hidden = !text; if (text) { p.className = `cpill ${cls}`; p.textContent = text; } }
+  function hud(w, h) {
+    $('chase').querySelector('.steer.l').classList.toggle('on', c.steer < 0);
+    $('chase').querySelector('.steer.r').classList.toggle('on', c.steer > 0);
+    $('cWheel').lastChild.style.left = `calc(${(50 + c.wheel * 36).toFixed(1)}% - 9px)`;
+    if (c.stage === 'plane') {
+      const p = c.plane, b = zoneBearing(p);
+      $('cSightL').textContent = 'DROP ZONE'; $('cSightN').textContent = km(p.dz);
+      $('cSightBar').style.width = `${Math.max(4, 100 - p.dz / 25).toFixed(1)}%`;
+      $('locSub').textContent = p.inZone ? 'Over the drop zone · jump now' : `Drop run · ${km(p.dz)} to the drop zone`;
+      $('cAlt').textContent = `ALT ${Math.round(p.y).toLocaleString('en-US')} m ${c.lift > 0 ? '▲' : c.lift < 0 ? '▼' : ''} · ${Math.round(p.v * KMH)} km/h`;
+      $('mJump').classList.toggle('ready', p.inZone);
+      $('cBrake').classList.toggle('on', c.lift > 0); $('cDown').classList.toggle('on', c.lift < 0);
+      tag(w, h, DZ.x, 30, DZ.z, `DZ ${km(p.dz)}`);
+      if (p.inZone) pill('go', '● GREEN LIGHT · Jump');
+      else if (!jumpHeight(p.y) && (p.overZone || p.dz < 900)) pill('air', p.y < JUMP.low ? `▲ Climb to ${JUMP.low.toLocaleString('en-US')} m` : `▼ Descend to ${JUMP.high.toLocaleString('en-US')} m`);
+      else if (Math.abs(b) > 0.35) pill('air', `${b < 0 ? '◀ Bank left' : 'Bank right ▶'} to the drop zone`);
+      else pill('air', '▼ Line up on the drop zone');
+      return;
+    }
+    const k = c.diver, d = Math.hypot(c.boat.x - k.x, c.boat.z - k.z), where = band(k, tune);
+    $('cSightL').textContent = 'TO THE BOAT'; $('cSightN').textContent = km(d);
+    $('cSightBar').style.width = `${Math.max(4, 100 - d / 6).toFixed(1)}%`;
+    $('locSub').textContent = `Freefall · ${Math.round(k.vy * KMH)} km/h`;
+    $('cAlt').textContent = `ALT ${Math.round(k.y).toLocaleString('en-US')} m`;
+    const H = PLANE_MAX, top = (1 - tune.top / H) * 100, bot = (1 - tune.bottom / H) * 100, me = Math.min(100, Math.max(0, (1 - k.y / H) * 100));
+    const bar = $('mBand'); bar.style.setProperty('--top', `${top}%`); bar.style.setProperty('--h', `${bot - top}%`); bar.style.setProperty('--me', `${me}%`);
+    bar.querySelector('.me').textContent = `${Math.round(k.y).toLocaleString('en-US')} m`;
+    bar.classList.toggle('in', where === 'pull');
+    $('cDown').classList.toggle('ready', where === 'pull');
+    tag(w, h, c.boat.x, 8, c.boat.z, `Boat ${km(d)}`);
+    pill(where === 'pull' ? 'go' : 'air', where === 'pull' ? 'PULL NOW' : where === 'ready' ? 'Get ready to pull' : '');
+  }
+
+  function card(html) { $('chaseBody').innerHTML = html; $('chaseCard').hidden = !html; $('chase').classList.toggle('carded', !!html); }
+  const QUIT = '<button type="button" class="close" data-maui="quit">Back to the title</button>';
+  function buttons() {
+    const fall = c.stage === 'fall';
+    const fly = c.stage === 'plane';
+    $('cBrake').textContent = fall ? 'Dive' : '▲ Climb'; $('cDown').textContent = fall ? 'Pull' : '▼ Descend'; $('cDown').hidden = !fall && !fly; $('mBand').hidden = !fall; $('mJump').hidden = !fly;
+    $('cBrake').classList.remove('ready', 'on'); $('cDown').classList.remove('ready', 'on'); $('mJump').classList.remove('ready');
+  }
+  c.start = () => {
+    document.body.classList.add('chasing', 'maui'); $('chase').hidden = false;
+    c.total = 0; c.fails = 0; loadPlane(); buttons(); c.status = 'card';
+    $('locName').textContent = 'Over Maui'; $('locSub').textContent = 'Drop run'; $('cSightL').textContent = 'DROP ZONE'; $('cSightN').textContent = '';
+    card(`<div class="gadget"><p class="kicker">Mission · Maui Drop · Handler</p><p class="msg">Golden hour over Maui's east coast, the sun going down behind the volcano. A friend of ours is idling a white speedboat along the shore below. She can't come into the harbour, so you're coming to her.</p>
+      <p class="msg">Fly the transport over the gold ring, run off the ramp, and <b>open your canopy inside the window</b>. Not early, not late.</p>
+      <p class="small">Hold the left or right side of the screen to bank (or ← → / A D). Hold Climb (↑ or W) or Descend (↓ or S): the green light only comes on between ${JUMP.low.toLocaleString('en-US')} and ${JUMP.high.toLocaleString('en-US')} m. Jump (Enter or Space) over the zone. In freefall, steer the same way and hold Dive (Space or ↓) to fall and move faster; Pull (Enter or ↑) when the altimeter turns green.</p>
+      <button type="button" data-maui="go">Take the controls</button>${QUIT}</div>`);
+  };
+  c.action = (a) => {
+    if (a === 'go') { card(''); c.status = 'playing'; return true; }
+    if (a === 'jump') { // the green light: the cargo-hold cutscene, then freefall
+      if (c.status !== 'playing' || c.stage !== 'plane') return false;
+      if (!c.plane.inZone) { toast(c.plane.overZone ? `Jump height is ${JUMP.low.toLocaleString('en-US')} to ${JUMP.high.toLocaleString('en-US')} m` : 'Not yet: wait for the drop zone'); return false; }
+      c.jump = { ...c.plane }; c.stage = 'hold'; c.scene = 0; plane.visible = false; rig.visible = true;
+      rig.position.set(c.jump.x, c.jump.y, c.jump.z); rig.rotation.set(0, -c.jump.heading + Math.PI, 0); rig.updateMatrixWorld(true);
+      runner.position.set(0, -1.55, 4); runner.rotation.set(0, 0, 0); hold.userData.light.material.color.set('#d03a2a');
+      $('chase').classList.add('cut'); $('locName').textContent = 'Cargo hold'; $('locSub').textContent = 'Green light · ramp open';
+      pill('go', '● GREEN LIGHT · tap to skip'); fitCam(true); return true;
+    }
+    if (a === 'skip') { if (c.stage === 'hold') { loadFall(); buttons(); } return true; }
+    if (a === 'pull') {
+      if (c.status !== 'playing' || c.stage !== 'fall') return false;
+      const r = pull(c.diver, tune); if (r === 'early') fail('early'); else if (r === 'open') opened(); return r;
+    }
+    if (a === 'retry') { card(''); loadFall(); buttons(); c.status = 'playing'; return true; } // freefall again from the same jump
+    if (a === 'again') { card(''); c.fails = 0; loadPlane(); buttons(); c.status = 'playing'; return true; }
+    if (a === 'quit') { c.stop(); onDone(); return true; }
+    return false;
+  };
+  c.stop = () => {
+    c.status = 'off'; card(''); $('chase').hidden = true; $('chase').classList.remove('cut'); document.body.classList.remove('chasing', 'maui');
+    $('cBrake').textContent = 'Brake'; $('cDown').textContent = 'Descend'; $('cDown').hidden = true; $('mBand').hidden = true; $('mJump').hidden = true; pill('', '');
+    $('cBrake').classList.remove('ready', 'on'); $('cDown').classList.remove('ready', 'on'); $('locName').textContent = 'Piazza della Signoria'; $('locSub').textContent = 'Firenze · 17:40';
+  };
+  function fail(why) {
+    c.status = 'failed'; c.fails++; pill('', '');
+    const k = c.diver;
+    card(`<p class="kicker">Mission · Maui Drop</p><h2>${why === 'early' ? 'Too high' : 'Too low'}</h2>
+      <p>${why === 'early' ? `You pulled at ${Math.round(k.pulledAt).toLocaleString('en-US')} m. The trade wind takes the canopy far out past the boat, and she can't reach you before the run is blown.`
+        : `The automatic opener fires the reserve at ${tune.bottom} m over open water, far from the boat.`}</p>
+      <button type="button" data-maui="retry">Jump again (freefall only)</button>${QUIT}`);
+  }
+  function opened() {
+    c.status = 'open'; pill('', '');
+    const k = c.diver, d = Math.hypot(c.boat.x - k.x, c.boat.z - k.z), t = Math.round(c.total);
+    card(`<p class="kicker">Mission · Maui Drop</p><div class="stamp ok">CANOPY OPEN</div><h2>Inside the window</h2>
+      <p>The canopy cracks open overhead and the noise stops. Far below, the white speedboat turns a slow circle off the beach.</p>
+      <p class="stat"><span>Opened at</span><b>${Math.round(k.pulledAt).toLocaleString('en-US')} m</b></p><p class="stat"><span>To the boat</span><b>${Math.round(d)} m</b></p>
+      <p class="stat"><span>Time</span><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></p><p class="stat"><span>Retries</span><b>${c.fails}</b></p>
+      <p class="small">Steering the canopy onto her deck comes in the next update.</p>
+      <button type="button" data-maui="again">Fly it again</button>${QUIT}`);
+  }
+
+  c.step = (dt, w, h) => {
+    c.clock += dt;
+    const k = input.keys;
+    c.steer = (input.right || k.right ? 1 : 0) - (input.left || k.left ? 1 : 0);
+    c.wheel += (c.steer - c.wheel) * Math.min(1, dt * 12);
+    if (c.status !== 'playing') { fitCam(false); return; }
+    c.total += dt;
+    if (c.stage === 'plane') {
+      c.lift = (input.diveBtn || k.climb ? 1 : 0) - (input.downBtn || k.down ? 1 : 0);
+      flyPlane(c.plane, dt, c.steer, c.lift); placePlane(); fitCam(false); hud(w, h); return;
+    }
+    if (c.stage === 'hold') {
+      c.scene += dt; const t = c.scene;
+      if (t > 1.5) hold.userData.light.material.color.set('#3fd06a');
+      if (t > 2 && t <= 8.5) { runner.position.z = 4 - (t - 2) / 6.5 * 19; setPose(runner, (t - 2) * 1.6); }
+      if (t > 8.5) { const u = t - 8.5; runner.position.set(0, -2.6 - 4.9 * u * u, -15 - 3 * u); runner.rotation.x = -Math.min(1.4, u * 1.4); }
+      fitCam(true);
+      if (t >= CUTSCENE) { loadFall(); buttons(); }
+      return;
+    }
+    // Freefall: the transport flies on overhead, the boat idles north.
+    c.fallT += dt; flyPlane(c.plane, dt, 0); placePlane();
+    c.dive = input.diveBtn || k.dive;
+    fall(c.diver, dt, c.steer, c.dive, tune); placeFall(); fitCam(false);
+    $('cBrake').classList.toggle('on', c.dive);
+    hud(w, h);
+    if (c.diver.state === 'late') fail('late');
+  };
+  c.render = () => renderer.render(scene, camera);
+  c.resize = (w, h) => { camera.aspect = w / h; camera.fov = w < h ? 66 : 52; camera.updateProjectionMatrix(); };
+  c.pauseMap = () => {};
+
+  // Touch: hold either half of the screen to steer, tap during the cutscene to skip; Jump/Dive and Pull; keys.
+  const pointers = new Map(), canvas = renderer.domElement;
+  const zones = () => { input.left = 0; input.right = 0; for (const x of pointers.values()) { if (x < innerWidth / 2) input.left = 1; else input.right = 1; } };
+  canvas.addEventListener('pointerdown', (e) => { if (c.status !== 'playing') return; if (c.stage === 'hold') { c.action('skip'); return; } pointers.set(e.pointerId, e.clientX); zones(); });
+  canvas.addEventListener('pointermove', (e) => { if (pointers.has(e.pointerId)) { pointers.set(e.pointerId, e.clientX); zones(); } });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(ev, (e) => { pointers.delete(e.pointerId); zones(); });
+  const brake = $('cBrake'), down = $('cDown');
+  // Climb in the plane and Dive in freefall share a button; so do Descend and Pull.
+  brake.addEventListener('pointerdown', (e) => { if (c.status !== 'playing') return; e.preventDefault(); input.diveBtn = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) brake.addEventListener(ev, () => { input.diveBtn = false; });
+  down.addEventListener('pointerdown', (e) => { if (c.status !== 'playing') return; e.preventDefault(); if (c.stage === 'fall') c.action('pull'); else input.downBtn = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) down.addEventListener(ev, () => { input.downBtn = false; });
+  $('mJump').addEventListener('pointerdown', (e) => { if (c.status !== 'playing') return; e.preventDefault(); c.action('jump'); });
+  // Plane: ↑/W climb, ↓/S descend, Enter or Space jump. Freefall: Space/↓/S dive, Enter/↑/W pull.
+  const KEYS = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+  const held = (key) => (c.stage === 'plane' ? { arrowup: 'climb', w: 'climb', arrowdown: 'down', s: 'down' } : { ' ': 'dive', arrowdown: 'dive', s: 'dive' })[key] || KEYS[key];
+  addEventListener('keydown', (e) => {
+    if (c.status !== 'playing') return;
+    const key = e.key.toLowerCase(), k = held(key);
+    if (k) { input.keys[k] = true; e.preventDefault(); return; }
+    const press = c.stage === 'plane' ? key === 'enter' || key === ' ' : key === 'enter' || key === 'arrowup' || key === 'w';
+    if (press) { e.preventDefault(); c.action(c.stage === 'plane' ? 'jump' : c.stage === 'fall' ? 'pull' : 'skip'); }
+  });
+  addEventListener('keyup', (e) => { for (const k of ['left', 'right', 'dive', 'climb', 'down']) if ([KEYS, { arrowup: 'climb', w: 'climb', arrowdown: 'down', s: 'down' }, { ' ': 'dive', arrowdown: 'dive', s: 'dive' }].some((m) => m[e.key.toLowerCase()] === k)) input.keys[k] = false; });
+  addEventListener('blur', () => { input.keys = { left: false, right: false, dive: false, climb: false, down: false }; input.diveBtn = input.downBtn = false; pointers.clear(); zones(); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('button[data-maui]'); if (b) c.action(b.dataset.maui); });
+  c.input = input; c.camera = camera; c.meshes = { plane, diver, boat, hold };
+  return c;
+}
