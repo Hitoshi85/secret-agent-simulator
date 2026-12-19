@@ -154,3 +154,23 @@ test('he climbs and dives more on the steeper variants, and too far above or bel
   expect(r.visible, 'out of sight').toBe(false);
   expect(r.pill).toContain("Climb, he's above you");
 });
+
+test('the Duomo front, the nave and Palazzo Vecchio block the line of sight', async ({ page }) => {
+  await open(page, '?case=heli');
+  const r = await page.evaluate(async () => {
+    const F = await import('/src/heli/flight.js');
+    return {
+      front: F.lineClear(-160, 30, 0, -80, 30, 0), // west to east through the front at 30 m
+      nave: F.lineClear(-72, 30, -40, -72, 30, 40), // north to south across the nave just under its roof
+      palazzo: F.lineClear(-70, 35, 465, 40, 35, 465), // west to east through the palazzo's block
+      over: F.lineClear(-72, 45, -40, -72, 45, 40), // over the nave's roof
+      insideNave: !!F.inside(-72, 30, 0), insideNaveEdge: !!F.inside(-116.5, 30, 0),
+    };
+  });
+  expect(r.front, 'the front hides him').toBe(false);
+  expect(r.nave, 'the nave hides him').toBe(false);
+  expect(r.palazzo, 'Palazzo Vecchio hides him').toBe(false);
+  expect(r.over, 'over the roof you see him').toBe(true);
+  expect(r.insideNave).toBe(true);
+  expect(r.insideNaveEdge).toBe(true);
+});

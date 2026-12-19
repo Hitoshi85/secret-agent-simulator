@@ -69,7 +69,10 @@ const HULL = 3; // the rotor's reach, roughly
 // inside it); Infinity above its top.
 export function gapTo(o, x, y, z) {
   if (y > o.top) return Infinity;
-  if (o.box) { const [x0, z0, x1, z1] = o.box, dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1); return Math.hypot(dx, dz); }
+  if (o.box) { // signed: below 0 inside, by how far to the nearest wall
+    const [x0, z0, x1, z1] = o.box, dx = Math.max(x0 - x, x - x1), dz = Math.max(z0 - z, z - z1);
+    return dx < 0 && dz < 0 ? Math.max(dx, dz) : Math.hypot(Math.max(dx, 0), Math.max(dz, 0));
+  }
   const r = o.r(Math.max(0, y)); return r > 0 ? Math.hypot(x - o.x, z - o.z) - r : Infinity;
 }
 
