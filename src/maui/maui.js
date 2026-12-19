@@ -2,11 +2,13 @@
 // transport to the marked drop zone (hold either side to bank, Climb or Descend to jump height) and press Jump; a short cutscene runs
 // down the cargo hold and off the ramp; then freefall: steer, hold Dive to fall and move faster, and
 // press Pull inside the green band of the altimeter. Too early or too late is a short fail card and
-// a retry of the freefall alone. The canopy and the boat run follow in later stages.
+// a retry of the freefall alone. Under the canopy, steer and hold Brake onto the contact's
+// speedboat deck; a splash anywhere else retries the canopy. The boat run follows in a later stage.
 import * as THREE from 'three';
 import { makeFigure, setPose } from '../people/figure.js';
 import { buildIsland, SUN } from './island.js';
-import { makePlane, makeHold, makeDiver, makeBoat } from './craft.js';
+import { makePlane, makeHold, makeDiver, makeBoat, makeCanopy } from './craft.js';
+import { newCanopy, glide, CANOPY, CANOPY_VARIANTS } from './canopy.js';
 import { newPlane, flyPlane, zoneBearing, newDiver, fall, pull, band, boatAt, jumpHeight, DZ, JUMP, TUNE, DROP_VARIANTS, KMH } from './drop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +17,7 @@ export const CUTSCENE = 10;
 const PLANE_MAX = 3000; // the altimeter's scale in freefall // seconds from the green light to clear of the ramp
 
 export function makeMaui({ renderer, onDone, toast, variant }) {
-  const tune = { ...TUNE, ...DROP_VARIANTS[variant] };
+  const tune = { ...TUNE, ...DROP_VARIANTS[variant] }, ctune = { ...CANOPY, ...CANOPY_VARIANTS[variant] };
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
   const { sky, sun, sunAt, zone } = buildIsland(scene);
   const plane = makePlane(), hold = makeHold(), diver = makeDiver(), boat = makeBoat();
@@ -23,8 +25,10 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   runner.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.2), new THREE.MeshStandardMaterial({ color: '#2d3a26' })));
   runner.children[0].position.set(0, 1.25, 0.16);
   const rig = new THREE.Group(); rig.add(hold, runner); rig.visible = false;
+  const chute = makeCanopy(), hanger = makeFigure({ skin: '#c99a78', hair: '#1a1a1a', top: '#1f2a33', bottom: '#1f2a33', shoe: '#111111', suit: true, scale: 1, skirt: false, coat: false, longHair: false, bag: null });
+  hanger.position.y = -1.7; chute.add(hanger); chute.rotation.order = 'YXZ'; chute.visible = false;
   diver.rotation.order = 'YXZ';
-  scene.add(plane, rig, diver, boat);
+  scene.add(plane, rig, diver, boat, chute);
 
   const c = { status: 'off', stage: 'plane', plane: null, diver: null, boat: {}, jump: null, clock: 0, total: 0, scene: 0, steer: 0, wheel: 0, dive: false, tune, variant: variant || 'normal', fails: 0 };
   const input = { left: 0, right: 0, keys: { left: false, right: false, dive: false, climb: false, down: false }, diveBtn: false, downBtn: false };
@@ -32,10 +36,10 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   function placePlane() {
     const p = c.plane; plane.position.set(p.x, p.y, p.z); plane.rotation.set(0, -p.heading, -p.bank);
   }
-  function loadPlane() { zone.visible = true; $('chase').classList.remove('cut'); $('locName').textContent = 'Over Maui'; c.plane = newPlane(); c.stage = 'plane'; plane.visible = true; diver.visible = false; rig.visible = false; placePlane(); fitCam(true); }
+  function loadPlane() { zone.visible = true; chute.visible = false; $('chase').classList.remove('cut'); $('locName').textContent = 'Over Maui'; c.plane = newPlane(); c.stage = 'plane'; plane.visible = true; diver.visible = false; rig.visible = false; placePlane(); fitCam(true); }
   function loadFall() {
     zone.visible = false; $('chase').classList.remove('cut'); $('locName').textContent = 'Above Maui';
-    c.diver = newDiver(c.jump); c.stage = 'fall'; c.fallT = 0; diver.visible = true; rig.visible = false;
+    c.diver = newDiver(c.jump); c.stage = 'fall'; c.fallT = 0; diver.visible = true; rig.visible = false; chute.visible = false;
     c.plane = { ...c.jump }; plane.visible = true; placeFall(); fitCam(true);
   }
   function placeFall() {
@@ -44,6 +48,14 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
     boatAt(c.fallT, c.boat); boat.position.set(c.boat.x, 0, c.boat.z); boat.rotation.y = 0;
   }
 
+  function loadCanopy() {
+    c.canopy = newCanopy(c.open, c.open.t); c.stage = 'canopy'; diver.visible = false; plane.visible = false; chute.visible = true;
+    $('locName').textContent = 'Maui coast'; placeCanopy(); fitCam(true);
+  }
+  function placeCanopy() {
+    const k = c.canopy; chute.position.set(k.x, k.y + 1.7, k.z); chute.rotation.set(k.brake ? 0.15 : -0.1, -k.heading, -k.turnRate * 0.5);
+    setPose(hanger, 0.25); boat.position.set(c.boat.x, 0, c.boat.z);
+  }
   function fitCam(snap) {
     let target;
     if (c.stage === 'plane') {
@@ -53,13 +65,16 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       v3.set(p.x - fx * (62 - near * 20), p.y + 18 + near * 50, p.z - fz * (62 - near * 20)); target = look.set(p.x + fx * 400, p.y - 170 - near * 560, p.z + fz * 400);
     } else if (c.stage === 'hold') {
       v3.set(0.3, 0.3, 6.5); rig.localToWorld(v3); target = look.set(0, -0.8, -14); rig.localToWorld(look);
+    } else if (c.stage === 'canopy') {
+      const k = c.canopy, fx = Math.sin(k.heading), fz = -Math.cos(k.heading), low = Math.max(0, Math.min(1, (60 - k.y) / 60));
+      v3.set(k.x - fx * (20 - low * 6), k.y + 12 - low * 5, k.z - fz * (20 - low * 6)); target = look.set(k.x + fx * (60 - low * 30), k.y - 40 + low * 25, k.z + fz * (60 - low * 30));
     } else {
       const k = c.diver, fx = Math.sin(k.heading), fz = -Math.cos(k.heading);
       v3.set(k.x - fx * 6, k.y + 7.5, k.z - fz * 6); target = look.set(k.x + fx * 22, k.y - 40, k.z + fz * 22);
     }
     if (snap || c.stage === 'hold') camera.position.copy(v3); else camera.position.lerp(v3, 0.2);
-    camera.lookAt(target); sky.position.copy(camera.position); sunAt(camera.position);
-    const f = c.stage === 'plane' ? plane.position : c.stage === 'hold' ? camera.position : diver.position;
+    camera.lookAt(target); camera.updateMatrixWorld(); sky.position.copy(camera.position); sunAt(camera.position);
+    const f = c.stage === 'plane' ? plane.position : c.stage === 'hold' ? camera.position : c.stage === 'canopy' ? chute.position : diver.position;
     sun.target.position.copy(f); sun.position.copy(f).addScaledVector(SUN, 600);
   }
 
@@ -68,7 +83,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
     const t = $('cTag'); v3.set(x, y, z).project(camera);
     const on = v3.z < 1 && Math.abs(v3.x) < 0.95 && v3.y < 0.95 && v3.y > -0.9;
     t.textContent = `${on ? '' : v3.z >= 1 || v3.y <= -0.9 ? '▼ ' : v3.y >= 0.95 ? '▲ ' : v3.x < 0 ? '◀ ' : '▶ '}${text}`;
-    const px = (v3.x + 1) / 2 * w, sx = Math.max(44, Math.min(w - 44, v3.z >= 1 ? w - px : px)), sy = Math.max(180, Math.min(h * 0.7, (1 - v3.y) / 2 * h));
+    const px = (v3.x + 1) / 2 * w, sx = Math.max(44, Math.min(w - 44, v3.z >= 1 ? w - px : px)), sy = Math.max(180, Math.min(h * (on ? 0.86 : 0.7), (1 - v3.y) / 2 * h));
     t.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
     t.classList.toggle('edge', !on);
   }
@@ -93,6 +108,18 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       else pill('air', '▼ Line up on the drop zone');
       return;
     }
+    if (c.stage === 'canopy') {
+      const k = c.canopy, d = Math.hypot(c.boat.x - k.x, c.boat.z - k.z);
+      $('cSightL').textContent = 'TO THE BOAT'; $('cSightN').textContent = km(d);
+      $('cSightBar').style.width = `${Math.max(4, 100 - d / 6).toFixed(1)}%`;
+      $('locSub').textContent = 'Canopy · land on the deck';
+      $('cAlt').textContent = `ALT ${Math.round(k.y)} m · sinking ${Math.round(k.sink)} m/s`;
+      $('cBrake').classList.toggle('on', k.brake);
+      tag(w, h, c.boat.x, 4, c.boat.z, km(d));
+      const secs = k.y / Math.max(1, k.sink), reach = secs * k.fwd;
+      pill(d < 40 && k.y < 30 ? 'go' : 'air', d < 40 && k.y < 30 ? '▼ Brake just before the deck' : d > reach + 20 ? 'Too far: turn for the boat' : k.y < 120 && d > 60 ? 'Line up on the boat' : '');
+      return;
+    }
     const k = c.diver, d = Math.hypot(c.boat.x - k.x, c.boat.z - k.z), where = band(k, tune);
     $('cSightL').textContent = 'TO THE BOAT'; $('cSightN').textContent = km(d);
     $('cSightBar').style.width = `${Math.max(4, 100 - d / 6).toFixed(1)}%`;
@@ -112,7 +139,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   function buttons() {
     const fall = c.stage === 'fall';
     const fly = c.stage === 'plane';
-    $('cBrake').textContent = fall ? 'Dive' : '▲ Climb'; $('cDown').textContent = fall ? 'Pull' : '▼ Descend'; $('cDown').hidden = !fall && !fly; $('mBand').hidden = !fall; $('mJump').hidden = !fly;
+    $('cBrake').textContent = fall ? 'Dive' : c.stage === 'canopy' ? 'Brake' : '▲ Climb'; $('cDown').textContent = fall ? 'Pull' : '▼ Descend'; $('cDown').hidden = !fall && !fly; $('mBand').hidden = !fall; $('mJump').hidden = !fly;
     $('cBrake').classList.remove('ready', 'on'); $('cDown').classList.remove('ready', 'on'); $('mJump').classList.remove('ready');
   }
   c.start = () => {
@@ -140,6 +167,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       if (c.status !== 'playing' || c.stage !== 'fall') return false;
       const r = pull(c.diver, tune); if (r === 'early') fail('early'); else if (r === 'open') opened(); return r;
     }
+    if (a === 'recanopy') { card(''); c.diver.pulledAt = c.open.y; loadCanopy(); buttons(); c.status = 'playing'; return true; } // the canopy again from where it opened
     if (a === 'retry') { card(''); loadFall(); buttons(); c.status = 'playing'; return true; } // freefall again from the same jump
     if (a === 'again') { card(''); c.fails = 0; loadPlane(); buttons(); c.status = 'playing'; return true; }
     if (a === 'quit') { c.stop(); onDone(); return true; }
@@ -158,15 +186,24 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
         : `The automatic opener fires the reserve at ${tune.bottom} m over open water, far from the boat.`}</p>
       <button type="button" data-maui="retry">Jump again (freefall only)</button>${QUIT}`);
   }
-  function opened() {
+  function opened() { // the canopy stage starts where the jumper pulled
+    c.open = { x: c.diver.x, z: c.diver.z, y: c.diver.y, heading: c.diver.heading, t: c.fallT };
+    loadCanopy(); buttons(); pill('go', 'Canopy open');
+  }
+  function landed() {
     c.status = 'open'; pill('', '');
-    const k = c.diver, d = Math.hypot(c.boat.x - k.x, c.boat.z - k.z), t = Math.round(c.total);
-    card(`<p class="kicker">Mission · Maui Drop</p><div class="stamp ok">CANOPY OPEN</div><h2>Inside the window</h2>
-      <p>The canopy cracks open overhead and the noise stops. Far below, the white speedboat turns a slow circle off the beach.</p>
-      <p class="stat"><span>Opened at</span><b>${Math.round(k.pulledAt).toLocaleString('en-US')} m</b></p><p class="stat"><span>To the boat</span><b>${Math.round(d)} m</b></p>
-      <p class="stat"><span>Time</span><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></p><p class="stat"><span>Retries</span><b>${c.fails}</b></p>
-      <p class="small">Steering the canopy onto her deck comes in the next update.</p>
+    const k = c.canopy, t = Math.round(c.total);
+    card(`<p class="kicker">Mission · Maui Drop</p><div class="stamp ok">ON DECK</div><h2>${k.soft ? 'Feet first onto the teak' : 'A hard landing, but aboard'}</h2>
+      <p>She throttles back as you come down and hauls the canopy in over the stern. "Nice timing. She's yours." She slides out from behind the wheel.</p>
+      <p class="stat"><span>Opened at</span><b>${Math.round(c.diver.pulledAt).toLocaleString('en-US')} m</b></p><p class="stat"><span>Time</span><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></p><p class="stat"><span>Retries</span><b>${c.fails}</b></p>
+      <p class="small">The run along the coast to the dock comes in the next update.</p>
       <button type="button" data-maui="again">Fly it again</button>${QUIT}`);
+  }
+  function missed() {
+    c.status = 'failed'; c.fails++; pill('', '');
+    card(`<p class="kicker">Mission · Maui Drop</p><h2>Missed the boat</h2>
+      <p>You splash down ${Math.round(Math.hypot(c.boat.x - c.canopy.x, c.boat.z - c.canopy.z))} m from her deck. She circles back for you, but the run is blown.</p>
+      <button type="button" data-maui="recanopy">Try the canopy again</button>${QUIT}`);
   }
 
   c.step = (dt, w, h) => {
@@ -187,6 +224,11 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       if (t > 8.5) { const u = t - 8.5; runner.position.set(0, -2.6 - 4.9 * u * u, -15 - 3 * u); runner.rotation.x = -Math.min(1.4, u * 1.4); }
       fitCam(true);
       if (t >= CUTSCENE) { loadFall(); buttons(); }
+      return;
+    }
+    if (c.stage === 'canopy') {
+      glide(c.canopy, dt, c.steer, input.diveBtn || k.dive, ctune, c.boat); placeCanopy(); fitCam(false); hud(w, h);
+      if (c.canopy.state === 'landed') landed(); else if (c.canopy.state === 'missed') missed();
       return;
     }
     // Freefall: the transport flies on overhead, the boat idles north.
@@ -222,7 +264,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
     const key = e.key.toLowerCase(), k = held(key);
     if (k) { input.keys[k] = true; e.preventDefault(); return; }
     const press = c.stage === 'plane' ? key === 'enter' || key === ' ' : key === 'enter' || key === 'arrowup' || key === 'w';
-    if (press) { e.preventDefault(); c.action(c.stage === 'plane' ? 'jump' : c.stage === 'fall' ? 'pull' : 'skip'); }
+    if (press) { e.preventDefault(); if (c.stage !== 'canopy') c.action(c.stage === 'plane' ? 'jump' : c.stage === 'fall' ? 'pull' : 'skip'); }
   });
   addEventListener('keyup', (e) => { for (const k of ['left', 'right', 'dive', 'climb', 'down']) if ([KEYS, { arrowup: 'climb', w: 'climb', arrowdown: 'down', s: 'down' }, { ' ': 'dive', arrowdown: 'dive', s: 'dive' }].some((m) => m[e.key.toLowerCase()] === k)) input.keys[k] = false; });
   addEventListener('blur', () => { input.keys = { left: false, right: false, dive: false, climb: false, down: false }; input.diveBtn = input.downBtn = false; pointers.clear(); zones(); });

@@ -1,8 +1,8 @@
 // The Maui mission (src/maui/): picked on the title, Start the drop flies the transport; Jump only
 // works over the gold ring at jump height (1,800 to 2,600 m), so an autopilot banks to the ring and
 // climbs; the cargo-hold cutscene lasts about 10 s; freefall falls to the green band and Pull there
-// opens the canopy; pulling too early or falling through the band ends on a fail card whose retry
-// replays only the freefall; Back to the title; every view stays within the phone budget.
+// opens the canopy, and an autopilot that aims where the boat will be lands on its deck; pulling too early or falling through the band ends on a fail card whose retry
+// replays only the freefall; splashing down off the boat retries just the canopy; Back to the title; every view stays within the phone budget.
 const { test, expect } = require('@playwright/test');
 
 async function open(page) {
@@ -13,6 +13,21 @@ async function open(page) {
   await page.waitForFunction(() => window.__agent && window.__agent.stats.frames > 2, null, { timeout: 60000 });
   return errors;
 }
+
+// Under the canopy: aims where the boat will be at touchdown, circles off spare height, brakes to steepen.
+const LAND = `(A) => {
+  const M = A.maui; let t = 0;
+  while (M.status === 'playing' && M.stage === 'canopy' && t < 120) {
+    const k = M.canopy, B = M.boat, secs = k.y / Math.max(1, k.sink), tx = B.x, tz = B.z - 4 * secs, d = Math.hypot(tx - k.x, tz - k.z);
+    let a = Math.atan2(tx - k.x, -(tz - k.z)) - k.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+    const reach = secs * k.fwd, circle = reach > d + 60;
+    M.input.keys.left = !circle && a < -0.08; M.input.keys.right = circle || a > 0.08;
+    M.input.keys.dive = !circle && (reach > d * 1.1 || (k.y < 12 && d < 20));
+    A.step(1 / 30); t += 1 / 30;
+  }
+  M.input.keys.left = M.input.keys.right = M.input.keys.dive = false;
+  return t;
+}`;
 
 // Banks toward the ring and climbs to 2,000 m; returns when the green light is on (or time runs out).
 const FLY = `(A, climb = true) => {
@@ -36,8 +51,8 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
   await expect(page.locator('#start')).toBeHidden();
   await page.click('#begin');
   await expect(page.locator('#chaseBody')).toContainText('speedboat');
-  const r = await page.evaluate((src) => {
-    const A = window.__agent, M = A.maui, fly = eval(src);
+  const r = await page.evaluate(([src, landSrc]) => {
+    const A = window.__agent, M = A.maui, fly = eval(src), land = eval(landSrc);
     A.paused = true; M.action('go');
     const buttons = [document.getElementById('cBrake').textContent, document.getElementById('cDown').textContent, document.getElementById('mJump').hidden];
     const early = M.action('jump'); // nowhere near the ring yet
@@ -53,8 +68,11 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
     }
     const sawPill = document.getElementById('cPill').textContent;
     const pulled = M.action('pull');
-    return { buttons, early, t: f.t, y0, hold, cut, fallT, pulled, status: M.status, sawPill, planeCalls, planeTris, maxCalls, maxTris, card: document.getElementById('chaseBody').textContent };
-  }, FLY);
+    const canopy = { stage: M.stage, brake: document.getElementById('cBrake').textContent };
+    A.step(1 / 30); A.render(); const canopyCalls = A.stats.calls, canopyTris = A.stats.triangles;
+    const canopyT = land(A);
+    return { buttons, early, t: f.t, y0, hold, cut, fallT, pulled, canopy, canopyT, landed: M.canopy.state, status: M.status, sawPill, planeCalls, planeTris, maxCalls, maxTris, canopyCalls, canopyTris, card: document.getElementById('chaseBody').textContent };
+  }, [FLY, LAND]);
   expect(r.buttons).toEqual(['▲ Climb', '▼ Descend', false]);
   expect(r.early, 'no jump before the ring').toBe(false);
   expect(r.t, 'the drop run takes well under a minute').toBeLessThan(45);
@@ -66,8 +84,12 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
   expect(r.fallT).toBeLessThan(35);
   expect(r.sawPill).toContain('PULL NOW');
   expect(r.pulled).toBe('open');
-  expect(r.card).toContain('Inside the window');
-  for (const [calls, tris] of [[r.planeCalls, r.planeTris], [r.maxCalls, r.maxTris]]) {
+  expect(r.canopy).toEqual({ stage: 'canopy', brake: 'Brake' });
+  expect(r.landed, 'the autopilot lands on the deck').toBe('landed');
+  expect(r.canopyT, 'under a minute under the canopy').toBeLessThan(60);
+  expect(r.status).toBe('open');
+  expect(r.card).toContain('ON DECK');
+  for (const [calls, tris] of [[r.planeCalls, r.planeTris], [r.maxCalls, r.maxTris], [r.canopyCalls, r.canopyTris]]) {
     expect(calls).toBeLessThan(250);
     expect(tris).toBeLessThan(400000);
   }
@@ -77,7 +99,7 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
   expect(errors).toEqual([]);
 });
 
-test('Maui Drop: no green light below jump height; too early or too late fails, and the retry replays only the freefall', async ({ page }) => {
+test('Maui Drop: no green light below jump height; too early or too late fails and retries the freefall; a splash off the boat retries the canopy', async ({ page }) => {
   test.setTimeout(180000);
   const errors = await open(page);
   await page.click('#cases [data-place="maui"]');
@@ -95,7 +117,16 @@ test('Maui Drop: no green light below jump height; too early or too late fails, 
     const back = { stage: M.stage, status: M.status, y: M.diver.y, x: M.diver.x - jump.x };
     let t = 0; while (M.status === 'playing' && t < 60) { M.input.keys.dive = true; A.step(1 / 30); t += 1 / 30; }
     M.input.keys.dive = false;
-    return { refused: low.refused, early, earlyCard, back, late: M.status, lateCard: document.getElementById('chaseBody').textContent, fails: M.fails };
+    const late = M.status, lateCard = document.getElementById('chaseBody').textContent;
+    // Now open in the window and steer round in circles: a splash off the boat.
+    M.action('retry'); while (M.diver.y > 900) A.step(1 / 30); M.action('pull');
+    const open = { x: M.canopy.x, y: M.canopy.y };
+    t = 0; while (M.status === 'playing' && t < 120) { M.input.keys.right = true; A.step(1 / 30); t += 1 / 30; }
+    M.input.keys.right = false;
+    const missCard = document.getElementById('chaseBody').textContent, missed = M.canopy.state;
+    M.action('recanopy');
+    const again = { stage: M.stage, status: M.status, x: M.canopy.x - open.x, y: M.canopy.y - open.y };
+    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again };
   }, FLY);
   expect(r.refused, 'Jump is refused over the ring below 1,800 m').toBe(false);
   expect(r.early).toBe('early');
@@ -106,6 +137,10 @@ test('Maui Drop: no green light below jump height; too early or too late fails, 
   expect(Math.abs(r.back.x), 'the retry starts from the same jump').toBeLessThan(1);
   expect(r.late).toBe('failed');
   expect(r.lateCard).toContain('Too low');
-  expect(r.fails).toBe(2);
+  expect(r.missed).toBe('missed');
+  expect(r.missCard).toContain('Missed the boat');
+  expect(r.again.stage).toBe('canopy');
+  expect(r.again.status).toBe('playing');
+  expect(Math.abs(r.again.x) + Math.abs(r.again.y), 'the canopy restarts where it opened').toBeLessThan(1);
   expect(errors).toEqual([]);
 });
