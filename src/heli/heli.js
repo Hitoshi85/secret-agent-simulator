@@ -1,7 +1,8 @@
 // The bonus mission: a helicopter chase over Florence at night. It flies over the same city as the
 // cases (the main scene, turned to night while it runs: moonlight, lit windows, glowing streets,
 // floodlit landmarks) with its own camera, and reuses the car chase's HUD: hold either side to steer
-// (the slider shows it), hold Climb to rise over the dome and the towers. Keep the black helicopter
+// (the slider shows it), hold Climb or Descend to match his height (he climbs and dives as he flies)
+// and to get over the dome and the towers; let go and you hold your height. Keep the black helicopter
 // in sight for 30 s straight, or catch right up behind him, and he is yours; lose him for 12 s and the
 // flight restarts. About a minute, one loop of the centre.
 import * as THREE from 'three';
@@ -10,13 +11,18 @@ import { WALK, areaAt } from '../world/city.js';
 import { nightSkyTex, glowTex } from '../world/textures.js';
 import { speedometer } from '../chase/chase.js';
 import { makePlayerHeli, makeVillainHeli, animate } from './craft.js';
-import { makeRoute, sampleRoute, newCraft, flyPlayer, flyVillain, bump, lineClear, sightStep, OBSTACLES, CRUISE, KMH, TOP } from './flight.js';
+import { makeRoute, sampleRoute, newCraft, flyPlayer, flyVillain, bump, lineClear, sightStep, gapTo, OBSTACLES, CRUISE, KMH, TOP, ALT } from './flight.js';
 import { secondsLeft } from '../chase/drive.js';
 
 const $ = (id) => document.getElementById(id);
 export const WIN_SIGHT = 30, CATCH_GAP = 14;
-// Feel to try with ?variant= (Hitoshi picks by playing): calmer, the default, or faster and twistier.
-export const HELI_VARIANTS = { 'heli-calm': { top: 36, turn: 1.9, weave: 0.6 }, 'heli-fast': { top: 48, turn: 1.5, weave: 1.25 } };
+// Feel to try with ?variant= (Hitoshi picks by playing): calmer, the default, or faster and twistier;
+// and how hard his climbs and dives are (alt: metres either way, altRate: how quickly they come,
+// window: how far above or below you he can be and still be seen). No alt variant: medium (ALT).
+export const HELI_VARIANTS = {
+  'heli-calm': { top: 36, turn: 1.9, weave: 0.6 }, 'heli-fast': { top: 48, turn: 1.5, weave: 1.25 },
+  'alt-gentle': { alt: 14, altRate: 0.8, window: 18 }, 'alt-steep': { alt: 30, altRate: 1.25, window: 14 },
+};
 const v3 = new THREE.Vector3(), look = new THREE.Vector3(), r1 = {};
 
 // Night dressing for the city, built once: lit windows on the facades along the streets, a warm glow
@@ -63,7 +69,7 @@ function nightDressing() {
 }
 
 export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, variant }) {
-  const tune = HELI_VARIANTS[variant] || {};
+  const tune = { ...ALT, ...HELI_VARIANTS[variant] };
   const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 2600);
   const me = makePlayerHeli(), him = makeVillainHeli();
   for (const o of [me, him]) o.rotation.order = 'YXZ';
@@ -75,8 +81,8 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
   beam.position.set(0, 1.2, 2.4); me.add(beam);
   let dressing = null, saved = null, nightSky = null;
 
-  const c = { status: 'off', route: makeRoute(), player: null, villain: null, sight: null, gap: 0, clock: 0, total: 0, steer: 0, climb: false, wheel: 0, streak: 0, tune, variant: variant || 'normal' };
-  const input = { left: 0, right: 0, keys: { left: false, right: false, climb: false }, climbBtn: false };
+  const c = { status: 'off', route: makeRoute(), player: null, villain: null, sight: null, gap: 0, clock: 0, total: 0, steer: 0, climb: false, lift: 0, above: 0, wheel: 0, streak: 0, tune, variant: variant || 'normal' };
+  const input = { left: 0, right: 0, keys: { left: false, right: false, climb: false, down: false }, climbBtn: false, downBtn: false };
 
   // Turn the city to night and back.
   function night(on) {
@@ -142,11 +148,13 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
     $('locSub').textContent = `Night flight · ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} left`;
     $('cAlt').textContent = `ALT ${Math.round(c.player.y)} m`;
     const pill = $('cPill');
-    if (!s.visible) { pill.hidden = false; pill.className = 'cpill red'; pill.textContent = `Out of sight · ${secondsLeft(s)} s`; }
+    if (!s.visible) { pill.hidden = false; pill.className = 'cpill red'; pill.textContent = `${c.tooFar ? (c.above > 0 ? '▲ Climb, he\'s above you' : '▼ Descend, he\'s below you') : 'Out of sight'} · ${secondsLeft(s)} s`; }
     else if (c.player.hitCool > 0.4 && c.player.lastHit) { pill.hidden = false; pill.className = 'cpill red'; pill.textContent = `Hit ${c.player.lastHit}!`; }
     else if (c.warn) { pill.hidden = false; pill.className = 'cpill air'; pill.textContent = `▲ CLIMB · ${c.warn}`; }
+    else if (c.above) { pill.hidden = false; pill.className = `cpill ${c.tooFar ? 'red' : 'air'}`; pill.textContent = c.above > 0 ? `▲ He's above you · Climb` : `▼ He's below you · Descend`; }
     else pill.hidden = true;
-    $('cBrake').classList.toggle('on', c.climb);
+    $('cBrake').classList.toggle('on', c.lift > 0);
+    $('cDown').classList.toggle('on', c.lift < 0);
     $('cWheel').lastChild.style.left = `calc(${(50 + c.wheel * 36).toFixed(1)}% - 9px)`;
     $('chase').querySelector('.steer.l').classList.toggle('on', c.steer < 0);
     $('chase').querySelector('.steer.r').classList.toggle('on', c.steer > 0);
@@ -157,7 +165,7 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
     const p = c.player, [hx, hz] = heading(p);
     for (let t = 0.5; t <= 3; t += 0.5) {
       const x = p.x + hx * p.v * t, z = p.z + hz * p.v * t;
-      for (const o of OBSTACLES) { if (p.y > o.top) continue; const rr = o.box ? 18 : o.r(p.y); if (rr > 0 && Math.hypot(x - o.x, z - o.z) < rr + 4) return o.name; }
+      for (const o of OBSTACLES) if (gapTo(o, x, p.y - 4, z) < 4) return o.name;
     }
     return null;
   }
@@ -165,11 +173,11 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
   function card(html) { $('chaseBody').innerHTML = html; $('chaseCard').hidden = !html; $('chase').classList.toggle('carded', !!html); }
   const QUIT = '<button type="button" class="close" data-heli="quit">Back to the title</button>';
   c.start = () => {
-    document.body.classList.add('chasing', 'heli'); $('chase').hidden = false; $('cBrake').textContent = 'Climb';
+    document.body.classList.add('chasing', 'heli'); $('chase').hidden = false; $('cBrake').textContent = 'Climb'; $('cDown').hidden = false;
     night(true); c.total = 0; c.closest = 1e9; c.lostCount = 0; load(); c.status = 'card';
     card(`<div class="gadget"><p class="kicker">Bonus · Night flight · Handler</p><p class="msg">Midnight over Florence. A black helicopter just lifted off a roof behind Palazzo Pitti with a crate from a restorer's workshop on board.</p>
       <p class="msg">The police helicopter on the Boboli lawn is yours, engine running. He'll fly low between the towers. <b>Don't lose sight of him.</b></p>
-      <p class="small">Hold the left or right side of the screen to steer (or ← → / A D). Hold Climb to rise over the dome and the towers (Space or ↑), let go to sink back to rooftop height. Climbing costs speed, and a landmark stops you dead.</p>
+      <p class="small">Hold the left or right side of the screen to steer (or ← → / A D). He climbs and dives as he flies: hold Climb (Space or ↑) or Descend (↓ or S) to stay level with him, or he drops out of sight above or below you. Let go and you hold your height. Climbing costs speed, and a landmark stops you dead.</p>
       <button type="button" data-heli="go">Take off</button>${QUIT}</div>`);
   };
   c.action = (a) => {
@@ -180,7 +188,7 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
     return false;
   };
   c.stop = () => {
-    c.status = 'off'; card(''); $('chase').hidden = true; document.body.classList.remove('chasing', 'heli'); $('cBrake').textContent = 'Brake';
+    c.status = 'off'; card(''); $('chase').hidden = true; document.body.classList.remove('chasing', 'heli'); $('cBrake').textContent = 'Brake'; $('cDown').hidden = true;
     night(false); $('locName').textContent = 'Piazza della Signoria'; $('locSub').textContent = 'Firenze · 17:40';
   };
   function finish(why) {
@@ -201,8 +209,8 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
     c.total += dt;
     const k = input.keys;
     c.steer = (input.right || k.right ? 1 : 0) - (input.left || k.left ? 1 : 0);
-    c.climb = input.climbBtn || k.climb;
-    flyPlayer(c.player, c.route, dt, c.steer, c.climb, tune);
+    c.lift = (input.climbBtn || k.climb ? 1 : 0) - (input.downBtn || k.down ? 1 : 0); c.climb = c.lift > 0;
+    flyPlayer(c.player, c.route, dt, c.steer, c.lift, tune);
     c.gap = c.villain.s - c.player.s;
     flyVillain(c.villain, c.route, dt, c.gap, c.player.v, tune); bump(c.player, c.villain);
     c.gap = c.villain.s - c.player.s;
@@ -213,7 +221,11 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
     const dist = Math.hypot(c.villain.x - c.player.x, c.villain.y - c.player.y, c.villain.z - c.player.z);
     c.closest = Math.min(c.closest, dist);
     const on = hud(w, h), cp = camera.position;
-    const seen = c.gap < 380 && on && lineClear(cp.x, cp.y, cp.z, c.villain.x, c.villain.y + 1.5, c.villain.z);
+    // Too far above or below you and he's lost against the sky or the rooftops; warn before that.
+    const dy = c.villain.y - c.player.y;
+    c.tooFar = Math.abs(dy) > tune.window;
+    c.above = Math.abs(dy) > tune.window * 0.6 ? Math.sign(dy) : 0;
+    const seen = !c.tooFar && c.gap < 380 && on && lineClear(cp.x, cp.y, cp.z, c.villain.x, c.villain.y + 1.5, c.villain.z);
     const before = c.sight.losses;
     if (sightStep(c.sight, seen, dt)) { c.status = 'lost'; card(`<p class="kicker">Bonus · Night flight</p><h2>He's gone</h2><p>He slipped away into the dark over the rooftops. Try again.</p><button type="button" data-heli="retry">Retry</button>${QUIT}`); }
     if (c.sight.losses > before) c.lostCount++;
@@ -248,13 +260,15 @@ export function makeHeli({ renderer, scene, sky, sun, hemi, onDone, toast, varia
   canvas.addEventListener('pointerdown', (e) => { if (c.status !== 'flying') return; pointers.set(e.pointerId, e.clientX); zones(); });
   canvas.addEventListener('pointermove', (e) => { if (pointers.has(e.pointerId)) { pointers.set(e.pointerId, e.clientX); zones(); } });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(ev, (e) => { pointers.delete(e.pointerId); zones(); });
-  const btn = $('cBrake');
-  btn.addEventListener('pointerdown', (e) => { if (c.status === 'off') return; e.preventDefault(); input.climbBtn = true; });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, () => { input.climbBtn = false; });
-  const KEYS = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', ' ': 'climb', arrowup: 'climb', w: 'climb' };
+  for (const [id, key] of [['cBrake', 'climbBtn'], ['cDown', 'downBtn']]) {
+    const btn = $(id);
+    btn.addEventListener('pointerdown', (e) => { if (c.status === 'off') return; e.preventDefault(); input[key] = true; });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, () => { input[key] = false; });
+  }
+  const KEYS = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', ' ': 'climb', arrowup: 'climb', w: 'climb', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && c.status !== 'off') { input.keys[k] = true; e.preventDefault(); } });
   addEventListener('keyup', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k) input.keys[k] = false; });
-  addEventListener('blur', () => { input.keys = { left: false, right: false, climb: false }; pointers.clear(); zones(); });
+  addEventListener('blur', () => { input.keys = { left: false, right: false, climb: false, down: false }; input.climbBtn = input.downBtn = false; pointers.clear(); zones(); });
   document.addEventListener('click', (e) => { const b = e.target.closest('button[data-heli]'); if (b) c.action(b.dataset.heli); });
   c.input = input; c.toast = toast; c.me = me; c.him = him; c.camera = camera; c.CRUISE = CRUISE;
   return c;

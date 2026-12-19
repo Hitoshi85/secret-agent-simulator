@@ -4,9 +4,9 @@
 const { test, expect } = require('@playwright/test');
 const { summarise, markdown, SEEDED } = require('./playtest/report.js');
 
-const URL = { dossier: '/index.html?case=dossier', compass: '/index.html?case=compass', chase: '/index.html' };
+const URL = { dossier: '/index.html?case=dossier', compass: '/index.html?case=compass', chase: '/index.html', heli: '/index.html?case=heli' };
 
-for (const mode of ['dossier', 'compass', 'chase']) {
+for (const mode of ['dossier', 'compass', 'chase', 'heli']) {
   test(`every persona plays ${mode} to an end, and a seed replays the same run`, async ({ page }) => {
     test.setTimeout(180000);
     const errors = [];
@@ -17,7 +17,7 @@ for (const mode of ['dossier', 'compass', 'chase']) {
     const runs = await page.evaluate(async (mode) => {
       const A = window.__agent; A.paused = true;
       const P = await import('/tests/playtest/drivers.js');
-      A.act(mode === 'chase' ? 'chase' : 'start');
+      A.act(mode === 'chase' || mode === 'heli' ? 'chase' : 'start');
       const out = ['novice', 'efficient', 'careless'].map((p) => P.PLAY[mode](A, p, 3));
       out.push(P.PLAY[mode](A, 'novice', 3)); // the same seed again
       return out;
@@ -37,6 +37,7 @@ for (const mode of ['dossier', 'compass', 'chase']) {
     if (mode === 'dossier') expect(novice.clues, 'the novice visits every lead').toBe(5);
     if (mode === 'compass') expect(efficient.firstRight).toBe(efficient.first);
     if (mode === 'chase') expect(efficient.perTry[0].lowestSight).toBeGreaterThan(0.5);
+    if (mode === 'heli') expect(efficient.perTry[0].heightMatched, 'the efficient pilot stays level with him').toBe(100);
     expect(errors).toEqual([]);
   });
 }
