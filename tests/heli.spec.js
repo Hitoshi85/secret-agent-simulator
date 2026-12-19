@@ -116,3 +116,26 @@ test('quitting from a paused flight card leaves the game unpaused for the next T
   expect(r.after, 'the next count runs into flying').toBe('flying');
   expect(errors).toEqual([]);
 });
+
+test('the route turns smoothly: no heading steps between the 2 m route points (no camera judder on bends)', async ({ page }) => {
+  const errors = await open(page);
+  const r = await page.evaluate(async () => {
+    const { makeRoute, sampleRoute } = await import('/src/heli/flight.js');
+    const R = makeRoute(), o = {};
+    let pa = null, pd = null, still = 0, frames = 0, jerk = 0;
+    for (let s = 10; s < R.end; s += 42 / 60) { // top speed at 60 frames a second
+      sampleRoute(R, s, o); const a = Math.atan2(o.tx, o.tz);
+      if (pa !== null) {
+        let d = a - pa; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+        d *= 180 / Math.PI; frames++; if (d === 0) still++;
+        if (pd !== null) jerk = Math.max(jerk, Math.abs(d - pd));
+        pd = d;
+      }
+      pa = a;
+    }
+    return { still: still / frames, jerk };
+  });
+  expect(r.still, 'the heading changes on almost every frame, not every third').toBeLessThan(0.02);
+  expect(r.jerk, 'the turn rate never jumps by more than a quarter degree in a frame').toBeLessThan(0.25);
+  expect(errors).toEqual([]);
+});
