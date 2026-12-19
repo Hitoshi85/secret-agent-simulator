@@ -6,6 +6,7 @@ const TARGETS = [
   { id: 'length', label: 'Case length, novice, median', want: '10–15 min', modes: ['dossier', 'compass'], value: (s) => s.novice.medianTime / 60, ok: (v) => v >= 10 && v <= 15, show: (v) => `${v.toFixed(1)} min` },
   { id: 'dead', label: 'Longest stretch with nothing new, novice, median', want: '45 s or less', modes: ['dossier', 'compass'], value: (s) => s.novice.medianNoInfo, ok: (v) => v <= 45, show: (v) => `${Math.round(v)} s` },
   { id: 'chase', label: 'Chase cleared within 2 tries, novice', want: '80% of seeds or more', modes: ['chase'], value: (s) => s.novice.within2, ok: (v) => v >= 80, show: (v) => `${Math.round(v)}%` },
+  { id: 'tail', label: 'Night Tail following time, novice, median', want: '30–45 s', modes: ['tail'], value: (s) => s.novice.medianFollow, ok: (v) => v >= 30 && v <= 45, show: (v) => `${Math.round(v)} s` },
   { id: 'firstTry', label: 'Seal questions right first try, novice', want: '60–80%', modes: ['compass'], value: (s) => s.novice.firstTry, ok: (v) => v >= 60 && v <= 80, show: (v) => `${Math.round(v)}%` },
 ];
 
@@ -29,6 +30,9 @@ function summarise(runs) {
     if (mode === 'heli') Object.assign(s, { heightMatched: r1(mean(list.flatMap((r) => r.perTry.map((p) => p.heightMatched)))) });
     if (mode === 'chase' || mode === 'heli') Object.assign(s, { retries: r1(mean(list.map((r) => r.retries))), within2: r1(100 * list.filter((r) => r.result === 'won' && r.tries <= 2).length / list.length),
       lowestSight: r1(median(list.map((r) => r.lowestSight)) * 100) / 100, crashes: r1(mean(list.flatMap((r) => r.perTry.map((p) => p.crashes)))) });
+    if (mode === 'tail') Object.assign(s, { retries: r1(mean(list.map((r) => r.retries))), firstTry: r1(100 * list.filter((r) => r.result === 'won' && r.tries === 1).length / list.length),
+      medianFollow: r1(median(list.map((r) => r.perTry[r.perTry.length - 1].s))), maxHeat: r1(median(list.map((r) => r.maxHeat))), bolts: r1(mean(list.map((r) => r.bolts))),
+      blown: r1(100 * list.filter((r) => r.perTry[0].result === 'blown').length / list.length), lostSight: r1(100 * list.filter((r) => ['sight', 'door'].includes(r.perTry[0].result)).length / list.length) });
     byPersona[persona] = s;
   }
   out.targets = [];
@@ -40,7 +44,7 @@ function summarise(runs) {
   return out;
 }
 
-const NAMES = { dossier: 'Case 01, The Dossier', compass: 'Case 02, The Compass Ledger', chase: 'The car chase', heli: 'The night flight' };
+const NAMES = { dossier: 'Case 01, The Dossier', compass: 'Case 02, The Compass Ledger', chase: 'The car chase', heli: 'The night flight', tail: 'The Night Tail' };
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 
 function markdown(report) {
@@ -51,10 +55,13 @@ function markdown(report) {
     for (const t of S.targets) L.push(`| ${t.label} | ${NAMES[t.mode]} | ${t.want} | ${t.shown} | ${t.met ? 'met' : '**missed**'} |`);
     L.push('');
   }
-  for (const mode of ['dossier', 'compass', 'chase', 'heli']) {
+  for (const mode of ['dossier', 'compass', 'chase', 'heli', 'tail']) {
     const m = S[mode]; if (!m) continue;
     L.push(`### ${NAMES[mode]}`, '');
-    if (mode === 'heli') {
+    if (mode === 'tail') {
+      L.push('| Persona | Won | Won first try | Following time (median) | Highest Heat (median) | First try blown | First try lost him | Bolts per run |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+      for (const [p, s] of Object.entries(m)) L.push(`| ${p} | ${s.won}% | ${s.firstTry}% | ${s.medianFollow} s | ${Math.round(s.maxHeat)}% | ${s.blown}% | ${s.lostSight}% | ${s.bolts} |`);
+    } else if (mode === 'heli') {
       L.push('| Persona | Won | Cleared in ≤2 tries | Retries | Median time | Lowest In Sight | Longest out of sight (median / worst) | Crashes per try | Level with him |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
       for (const [p, s] of Object.entries(m)) L.push(`| ${p} | ${s.won}% | ${s.within2}% | ${s.retries} | ${mmss(s.medianTime)} | ${Math.round(s.lowestSight * 100)}% | ${s.medianNoInfo} s / ${s.worstNoInfo.s} s (seed ${s.worstNoInfo.seed}) | ${s.crashes} | ${s.heightMatched}% |`);
     } else if (mode === 'chase') {
