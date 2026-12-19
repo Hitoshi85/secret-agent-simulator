@@ -1,7 +1,7 @@
 // The Maui mission's canopy stage, no 3D or page code: under the open canopy you glide forward and
 // sink; steer left or right, hold Brake to slow down and sink slower (flare). Land on the contact's
-// speedboat deck to win; touching the water anywhere else is a miss. Metres, x east, z south.
-import { boatAt } from './drop.js';
+// speedboat deck to win; touching the water or the land anywhere else is a miss. Metres, x east, z south.
+import { boatAt, height } from './drop.js';
 
 export const CANOPY = { fwd: 15, sink: 24, brakeFwd: 5, brakeSink: 14, turn: 0.75, deckY: 1.2, halfW: 1.6, halfL: 4.2 };
 // Feel to try with ?variant= (Hitoshi picks by playing): an easier or a twitchier canopy.
@@ -24,10 +24,12 @@ export function glide(k, dt, steer, brake, tune = CANOPY, boat = {}) {
   k.y -= k.sink * dt; k.t += dt;
   boatAt(k.t, boat);
   k.closest = Math.min(k.closest, Math.hypot(boat.x - k.x, boat.z - k.z));
-  if (k.y <= tune.deckY) {
+  const ground = Math.max(0, height(k.x, k.z));
+  if (k.y <= Math.max(tune.deckY, ground)) {
     // The boat heads north (bow to -z): its frame is the world's, shifted.
-    const onDeck = Math.abs(k.x - boat.x) <= tune.halfW && Math.abs(k.z - boat.z) <= tune.halfL;
-    k.state = onDeck ? 'landed' : 'missed'; k.y = onDeck ? tune.deckY : 0;
+    const onDeck = ground < tune.deckY && Math.abs(k.x - boat.x) <= tune.halfW && Math.abs(k.z - boat.z) <= tune.halfL;
+    k.state = onDeck ? 'landed' : 'missed'; k.y = onDeck ? tune.deckY : ground;
+    k.ashore = !onDeck && ground > 0.3; // came down on the beach or the hillside, not in the sea
     k.soft = brake;
   }
   return k;

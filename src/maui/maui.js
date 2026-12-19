@@ -9,7 +9,7 @@ import { makeFigure, setPose } from '../people/figure.js';
 import { buildIsland, SUN } from './island.js';
 import { makePlane, makeHold, makeDiver, makeBoat, makeCanopy } from './craft.js';
 import { newCanopy, glide, CANOPY, CANOPY_VARIANTS } from './canopy.js';
-import { newPlane, flyPlane, zoneBearing, newDiver, fall, pull, band, boatAt, jumpHeight, DZ, JUMP, TUNE, DROP_VARIANTS, KMH } from './drop.js';
+import { newPlane, flyPlane, zoneBearing, newDiver, fall, pull, band, boatAt, jumpHeight, height, DZ, JUMP, TUNE, DROP_VARIANTS, KMH } from './drop.js';
 
 const $ = (id) => document.getElementById(id);
 const v3 = new THREE.Vector3(), look = new THREE.Vector3();
@@ -201,8 +201,9 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   }
   function missed() {
     c.status = 'failed'; c.fails++; pill('', '');
-    card(`<p class="kicker">Mission · Maui Drop</p><h2>Missed the boat</h2>
-      <p>You splash down ${Math.round(Math.hypot(c.boat.x - c.canopy.x, c.boat.z - c.canopy.z))} m from her deck. She circles back for you, but the run is blown.</p>
+    const d = Math.round(Math.hypot(c.boat.x - c.canopy.x, c.boat.z - c.canopy.z));
+    card(`<p class="kicker">Mission · Maui Drop</p><h2>${c.canopy.ashore ? 'Down on the island' : 'Missed the boat'}</h2>
+      <p>${c.canopy.ashore ? `You come down on the slopes above the beach, ${d} m from her boat. By the time you're back to the water, the run is blown.` : `You splash down ${d} m from her deck. She circles back for you, but the run is blown.`}</p>
       <button type="button" data-maui="recanopy">Try the canopy again</button>${QUIT}`);
   }
 
@@ -269,6 +270,6 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   addEventListener('keyup', (e) => { for (const k of ['left', 'right', 'dive', 'climb', 'down']) if ([KEYS, { arrowup: 'climb', w: 'climb', arrowdown: 'down', s: 'down' }, { ' ': 'dive', arrowdown: 'dive', s: 'dive' }].some((m) => m[e.key.toLowerCase()] === k)) input.keys[k] = false; });
   addEventListener('blur', () => { input.keys = { left: false, right: false, dive: false, climb: false, down: false }; input.diveBtn = input.downBtn = false; pointers.clear(); zones(); });
   document.addEventListener('click', (e) => { const b = e.target.closest('button[data-maui]'); if (b) c.action(b.dataset.maui); });
-  c.input = input; c.camera = camera; c.meshes = { plane, diver, boat, hold };
+  c.input = input; c.camera = camera; c.meshes = { plane, diver, boat, hold }; c.ground = height;
   return c;
 }

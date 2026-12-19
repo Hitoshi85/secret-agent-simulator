@@ -126,7 +126,12 @@ test('Maui Drop: no green light below jump height; too early or too late fails a
     const missCard = document.getElementById('chaseBody').textContent, missed = M.canopy.state;
     M.action('recanopy');
     const again = { stage: M.stage, status: M.status, x: M.canopy.x - open.x, y: M.canopy.y - open.y };
-    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again };
+    // Steer inland: the canopy comes down on the hillside, not under it.
+    let worst = 1e9; t = 0;
+    while (M.status === 'playing' && t < 120) { const k = M.canopy; let a = -Math.PI / 2 - k.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; M.input.keys.left = a < -0.1; M.input.keys.right = a > 0.1; A.step(1 / 30); t += 1 / 30; worst = Math.min(worst, M.canopy.y - M.ground(M.canopy.x, M.canopy.z)); }
+    M.input.keys.left = M.input.keys.right = false;
+    const ashore = { state: M.canopy.state, ashore: M.canopy.ashore, x: M.canopy.x, above: worst, card: document.getElementById('chaseBody').textContent };
+    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again, ashore };
   }, FLY);
   expect(r.refused, 'Jump is refused over the ring below 1,800 m').toBe(false);
   expect(r.early).toBe('early');
@@ -142,5 +147,10 @@ test('Maui Drop: no green light below jump height; too early or too late fails a
   expect(r.again.stage).toBe('canopy');
   expect(r.again.status).toBe('playing');
   expect(Math.abs(r.again.x) + Math.abs(r.again.y), 'the canopy restarts where it opened').toBeLessThan(1);
+  expect(r.ashore.state).toBe('missed');
+  expect(r.ashore.ashore, 'came down on the land').toBe(true);
+  expect(r.ashore.x, 'west of the beach').toBeLessThan(-60);
+  expect(r.ashore.above, 'never below the ground').toBeGreaterThan(-0.5);
+  expect(r.ashore.card).toContain('Down on the island');
   expect(errors).toEqual([]);
 });
