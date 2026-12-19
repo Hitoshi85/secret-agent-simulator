@@ -167,7 +167,14 @@ test('Maui Drop: no green light below jump height; too early or too late retries
     const outOfTime = { status: M.status, state: M.run.state, t, card: document.getElementById('chaseBody').textContent };
     M.action('reboat');
     const reboat = { stage: M.stage, status: M.status, left: M.run.left, dx: M.run.x - start.x, dz: M.run.z - start.z };
-    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again, ashore, outOfTime, reboat };
+    // Full throttle straight at the side of the pier, short of the berth: it is solid.
+    const e = M.dockEnd, R = M.run;
+    R.x = e.x - 18; R.z = e.z + 30; R.heading = 0; R.v = 21;
+    let crossed = false, minAbs = 99; t = 0;
+    while (R.state === 'running' && t < 4) { M.input.keys.climb = true; A.step(1 / 30); t += 1 / 30; minAbs = Math.min(minAbs, Math.abs(R.z - e.z)); if (R.z < e.z - 4) crossed = true; }
+    M.input.keys.climb = false;
+    const pier = { crossed, minAbs, hits: R.hits, state: R.state };
+    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again, ashore, outOfTime, reboat, pier };
   }, [FLY, LAND]);
   expect(r.refused, 'Jump is refused over the ring below 1,800 m').toBe(false);
   expect(r.early).toBe('early');
@@ -195,5 +202,9 @@ test('Maui Drop: no green light below jump height; too early or too late retries
   expect(r.reboat.status).toBe('playing');
   expect(r.reboat.left).toBeGreaterThan(30);
   expect(Math.abs(r.reboat.dx) + Math.abs(r.reboat.dz), 'the run restarts at the handover').toBeLessThan(1);
+  expect(r.pier.crossed, 'the boat cannot drive through the pier').toBe(false);
+  expect(r.pier.minAbs).toBeGreaterThan(3.5);
+  expect(r.pier.hits).toBeGreaterThan(0);
+  expect(r.pier.state).toBe('running');
   expect(errors).toEqual([]);
 });

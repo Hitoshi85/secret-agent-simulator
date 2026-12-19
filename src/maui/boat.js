@@ -40,6 +40,11 @@ export function sail(b, dt, steer, throttle, slow, tune = RUN, rocks = ROCKS) {
     }
   }
   const e = dockEnd(), ex = b.x - e.x, ez = b.z - e.z;
+  // The pier itself, short of the berth at its end: solid, you glance off its side.
+  if (ex <= -4 && ex > -DOCK.len - 2 && Math.abs(ez) < 3.8) {
+    b.z = e.z + (ez < 0 ? -3.9 : 3.9);
+    if (b.hitCool <= 0) { b.hits++; b.hitCool = 1; b.v *= 0.3; b.bump = 0.6; }
+  }
   if (Math.abs(ez) < 9 && ex > -4 && ex < 14) {
     if (b.v <= tune.dockSpeed) b.state = 'docked';
     else if (b.hitCool <= 0) { b.hits++; b.hitCool = 1; b.v *= 0.3; b.bump = 0.6; } // too fast: you bounce off the pier
