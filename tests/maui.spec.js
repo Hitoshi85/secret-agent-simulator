@@ -1,7 +1,7 @@
 // The Maui mission (src/maui/): picked on the title, Start the drop flies the transport; Jump only
 // works over the gold ring at jump height (1,800 to 2,600 m), so an autopilot banks to the ring and
 // climbs; the cargo-hold cutscene lasts about 10 s; freefall falls to the green band and Pull there
-// opens the canopy, an autopilot that aims where the boat will be lands on its deck, and after the
+// opens the canopy about 700 m from the boat (orange smoke, coaching lines), an autopilot that aims where the boat will be lands on its deck, and after the
 // handover one that follows the channel buoys and slows for the pier docks before the clock runs out; pulling too early or falling through the band ends on a fail card whose retry
 // replays only the freefall; splashing down off the boat retries just the canopy; idling on the boat
 // runs out of time and retries just the boat run; Back to the title; every view stays within the phone budget.
@@ -50,7 +50,7 @@ const RUNBOAT = `(A) => {
 const FLY = `(A, climb = true) => {
   const M = A.maui; let t = 0, refused = null;
   for (let i = 0; i < 30 * 90 && !M.plane.inZone; i++) {
-    const p = M.plane; let a = Math.atan2(220 - p.x, -(-260 - p.z)) - p.heading;
+    const p = M.plane; let a = Math.atan2(220 - p.x, -(-810 - p.z)) - p.heading;
     while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
     M.input.keys.left = a < -0.05; M.input.keys.right = a > 0.05; M.input.keys.climb = climb && p.y < 2000;
     A.step(1 / 30); t += 1 / 30;
@@ -87,13 +87,17 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
     const pulled = M.action('pull');
     const canopy = { stage: M.stage, brake: document.getElementById('cBrake').textContent };
     A.step(1 / 30); A.render(); const canopyCalls = A.stats.calls, canopyTris = A.stats.triangles;
+    const gap = Math.hypot(M.boat.x - M.canopy.x, M.boat.z - M.canopy.z), south = M.boat.z - M.canopy.z;
+    const firstCoach = M.coach, smoke = M.meshes.smoke.visible;
+    for (let i = 0; i < 100; i++) A.step(1 / 30); // 3.3 s hands off: the coaching takes over
+    const coach = M.coach;
     const canopyT = land(A);
     const deck = { landed: M.canopy.state, status: M.status, card: document.getElementById('chaseBody').textContent };
     M.action('wheel');
     const boatButtons = [M.stage, document.getElementById('cBrake').textContent, document.getElementById('cDown').textContent];
     A.step(1 / 30); A.render(); const boatCalls = A.stats.calls, boatTris = A.stats.triangles;
     const boatT = runBoat(A);
-    return { buttons, early, t: f.t, y0, hold, cut, fallT, pulled, canopy, canopyT, deck, boatButtons, boatT, run: M.run.state, status: M.status, sawPill, planeCalls, planeTris, maxCalls, maxTris, canopyCalls, canopyTris, boatCalls, boatTris, card: document.getElementById('chaseBody').textContent };
+    return { buttons, early, t: f.t, y0, hold, cut, fallT, pulled, canopy, canopyT, deck, boatButtons, boatT, run: M.run.state, status: M.status, sawPill, planeCalls, planeTris, maxCalls, maxTris, canopyCalls, canopyTris, boatCalls, boatTris, gap, south, firstCoach, smoke, coach, card: document.getElementById('chaseBody').textContent };
   }, [FLY, LAND, RUNBOAT]);
   expect(r.buttons).toEqual(['▲ Climb', '▼ Descend', false]);
   expect(r.early, 'no jump before the ring').toBe(false);
@@ -107,6 +111,12 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
   expect(r.sawPill).toContain('PULL NOW');
   expect(r.pulled).toBe('open');
   expect(r.canopy).toEqual({ stage: 'canopy', brake: 'Brake' });
+  expect(r.gap, 'the canopy opens about 700 m from the boat').toBeGreaterThan(650);
+  expect(r.gap).toBeLessThan(750);
+  expect(r.south, 'she is down-coast, coming up toward you').toBeGreaterThan(300);
+  expect(r.smoke, 'orange smoke marks her deck').toBe(true);
+  expect(r.firstCoach).toContain('orange smoke');
+  expect(r.coach).toMatch(/Turn (left|right)|On course|Too high|Too low|Line up/);
   expect(r.deck.landed, 'the autopilot lands on the deck').toBe('landed');
   expect(r.canopyT, 'under a minute under the canopy').toBeLessThan(60);
   expect(r.deck.card).toContain('ON DECK');
@@ -159,11 +169,12 @@ test('Maui Drop: no green light below jump height; too early or too late retries
     while (M.status === 'playing' && t < 120) { const k = M.canopy; let a = -Math.PI / 2 - k.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; M.input.keys.left = a < -0.1; M.input.keys.right = a > 0.1; A.step(1 / 30); t += 1 / 30; worst = Math.min(worst, M.canopy.y - M.ground(M.canopy.x, M.canopy.z)); }
     M.input.keys.left = M.input.keys.right = false;
     const ashore = { state: M.canopy.state, ashore: M.canopy.ashore, x: M.canopy.x, above: worst, card: document.getElementById('chaseBody').textContent };
-    // Land properly, take the wheel and idle: out of time, and the retry restarts the boat run.
+    // Land properly, take the wheel and idle seaward: out of time, and the retry restarts the boat run.
     M.action('recanopy'); land(A); M.action('wheel');
     const start = { x: M.run.x, z: M.run.z };
-    t = 0; while (M.status === 'playing' && t < 90) { M.input.keys.down = true; A.step(1 / 30); t += 1 / 30; }
-    M.input.keys.down = false;
+    // Idle out to open sea (east, clear of the rocks) at Slow.
+    t = 0; while (M.status === 'playing' && t < 90) { M.input.keys.down = true; M.input.keys.right = M.run.heading < 1.5; A.step(1 / 30); t += 1 / 30; }
+    M.input.keys.down = M.input.keys.right = false;
     const outOfTime = { status: M.status, state: M.run.state, t, card: document.getElementById('chaseBody').textContent };
     M.action('reboat');
     const reboat = { stage: M.stage, status: M.status, left: M.run.left, dx: M.run.x - start.x, dz: M.run.z - start.z };

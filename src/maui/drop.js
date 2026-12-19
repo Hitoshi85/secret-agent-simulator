@@ -16,19 +16,31 @@ export function height(x, z) {
   return h;
 }
 
-export const PLANE = { v: 80, alt: 1400, climb: 22, min: 900, max: 3000, turn: 0.32, x: 1500, z: 1500, heading: 0 }; // 290 km/h; heading 0 is north (-z)
+export const PLANE = { v: 80, alt: 1400, climb: 22, min: 900, max: 3000, turn: 0.32, x: 1500, z: 950, heading: 0 }; // 290 km/h; heading 0 is north (-z)
 export const JUMP = { low: 1800, high: 2600 }; // the green light only comes on at this height over the zone
-export const DZ = { x: 220, z: -260, r: 190 };
-export const BOAT = { z0: -120, v: 4, off: 75 }; // starts off the beach east of the zone, idling north at about 15 km/h
+export const DZ = { x: 220, z: -810, r: 190 }; // up-coast, so the canopy opens with the boat ~700 m down-coast and the handover lands the usual ~30 s from the dock
+export const BOAT = { z0: -120, v: 4, off: 75, lead: 700 }; // idles north up the coast at about 15 km/h, 75 m off the beach
+// lead: in freefall she holds about this far down-coast (south) of you, so the canopy opens ~700 m
+// from her and she comes up the coast toward you (owner's pick, 2026-12-19).
 // Feel to try with ?variant= (Hitoshi picks by playing): how wide the parachute window is.
 export const DROP_VARIANTS = {
   'pull-wide': { top: 1000, bottom: 550 }, 'pull-tight': { top: 850, bottom: 650 },
 };
 export const TUNE = { top: 950, bottom: 600, flat: 50, dive: 72, drift: 7, glide: 22, turn: 1.3 };
 
-export function boatAt(t, out = {}) {
-  out.z = BOAT.z0 - BOAT.v * t; out.x = coastX(out.z) + BOAT.off; out.heading = 0;
+export function boatAt(t, out = {}, z0 = BOAT.z0) {
+  out.z = z0 - BOAT.v * t; out.x = coastX(out.z) + BOAT.off; out.heading = 0;
   return out;
+}
+
+// The boat's z0 that puts her about BOAT.lead metres from (x, z) at time t, down-coast (south) of it.
+// Lower down she comes in closer, so a late pull can still reach her: at most 85% of the straight glide
+// toward her (sink and fwd from the canopy's tune).
+export function boatLead(x, z, y, t, sink = 17, fwd = 15) {
+  const lead = Math.min(BOAT.lead, 0.85 * (y / sink) * (fwd + BOAT.v));
+  let zb = z + lead;
+  for (let i = 0; i < 3; i++) { const dx = x - (coastX(zb) + BOAT.off); zb = z + Math.sqrt(Math.max(0, lead * lead - dx * dx)); }
+  return zb + BOAT.v * t;
 }
 
 // The transport: heading 0 flies north; steer -1..1 banks it round, lift 1 climbs and -1 descends.
