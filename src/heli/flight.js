@@ -38,16 +38,24 @@ export function makeRoute() {
 }
 
 // A point of the route at s: position, direction (unit tx, tz), the right-hand side (rx, rz) and curvature.
+// Direction and curvature are blended between the 2 m points, so the craft and camera turn smoothly
+// instead of in steps every few frames.
+function rawDir(r, i) {
+  const N = r.x.length, i0 = Math.max(0, i - 2), i1 = Math.min(N - 1, i + 3);
+  return Math.atan2(r.z[i1] - r.z[i0], r.x[i1] - r.x[i0]);
+}
+function rawCurv(r, i) {
+  const N = r.x.length, j0 = Math.max(0, i - 6), j1 = Math.min(N - 1, i + 6);
+  const a0 = Math.atan2(r.z[i] - r.z[j0], r.x[i] - r.x[j0]), a1 = Math.atan2(r.z[j1] - r.z[i], r.x[j1] - r.x[i]);
+  return wrap(a1 - a0) / Math.max(2, (j1 - j0) * 2); // > 0 bends right
+}
+const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 export function sampleRoute(r, s, out = {}) {
   const N = r.x.length, f = Math.max(0, Math.min(N - 1.001, s / 2)), i = Math.floor(f), t = f - i;
-  const i0 = Math.max(0, i - 2), i1 = Math.min(N - 1, i + 3);
   out.x = r.x[i] + (r.x[i + 1] - r.x[i]) * t; out.z = r.z[i] + (r.z[i + 1] - r.z[i]) * t;
-  let tx = r.x[i1] - r.x[i0], tz = r.z[i1] - r.z[i0]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+  const d0 = rawDir(r, i), a = d0 + wrap(rawDir(r, i + 1) - d0) * t, tx = Math.cos(a), tz = Math.sin(a);
   out.tx = tx; out.tz = tz; out.rx = -tz; out.rz = tx;
-  const j0 = Math.max(0, i - 6), j1 = Math.min(N - 1, i + 6);
-  const a0 = Math.atan2(r.z[i] - r.z[j0], r.x[i] - r.x[j0]), a1 = Math.atan2(r.z[j1] - r.z[i], r.x[j1] - r.x[i]);
-  let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-  out.curv = da / Math.max(2, (j1 - j0) * 2); // > 0 bends right
+  out.curv = rawCurv(r, i) + (rawCurv(r, i + 1) - rawCurv(r, i)) * t;
   return out;
 }
 

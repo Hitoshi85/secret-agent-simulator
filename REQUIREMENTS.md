@@ -9,7 +9,7 @@ is recorded here in the same PR or thread that handles it (see the rule in [CLAU
   on a phone to skip a cached copy; the current links with that suffix are always in [README.md](README.md))
 - **Backlog:** [open issues](https://github.com/Hitoshi85/secret-agent-simulator/issues)
 - **Mockups:** the agreed look (v2), the case screens (case 01, case 02), the title's case picker, the Tuscany car chase and Case 02's cats and keepsakes are in [docs/mockups/](docs/mockups/)
-- **Last updated:** 2026-11-26
+- **Last updated:** 2026-12-19
 
 ## 1. Core requirements
 
@@ -86,7 +86,6 @@ Newest at the bottom, latest 20 rows only: when a new row would make 21, move th
 
 | Date | Feedback / request from Hitoshi | Outcome |
 |---|---|---|
-| 2026-11-21 | Reviewed the repo analysis and chose its sound task, "Original sound, generated in code". Cards: "B, Tuscan Noir" of three code-made mood samples; "Quiet bed on title and case file". | R24, issue #36: engine, tyres, brake, landings, footsteps, Heat sting, button clicks and the quiet bed, with a mute button on the pause screen; #45. |
 | 2026-11-21 | "Make Case 02 the default instead of Case 01. Still provide car chase option at the beginning." Cards: keep Case 01 as a menu option; a case picker on the title; mockup approved with "Drop the NEW tag". | R25: two case cards on the title, Case 02 selected, the chase still first. PR #48. |
 | 2026-11-21 | From the repo analysis, chose "Yes, after the playtester" for weekly task proposals. Cards: "Scheduled Claude run"; "Daily run closes them" (issues whose PR merged); "Friday 7:00 NY". | W19, issue #50: docs/PROPOSALS.md for the weekly run, the daily run closes shipped issues and holds `visual` tasks until a mockup, the Friday report lists the proposals. PR #52. |
 | 2026-11-21 | "I didn't hear any sound on dev." Card: iPhone Safari with the silent switch on. | iPhone mutes web audio on silent: the game now asks to play like media (`navigator.audioSession`, or a silent looping `<audio>` on older iOS) and plays a silent sound inside the first tap (R24); PR #53. |
@@ -105,6 +104,7 @@ Newest at the bottom, latest 20 rows only: when a new row would make 21, move th
 | 2026-12-16 | "Looking to add a night time helicopter chase around Florence." Cards: a standalone bonus mission from the case picker; the agent pilots the helicopter after the villain; plays like the car chase with the slider steering, dodging landmarks; "Climb" as the second button. | R30, issue #93: built in #95. Then on the screenshots: "Make the helicopters more realistic": both remodelled as light twin-engine helicopters (shaped pod and canopy, roof engines, four-blade rotor, swept fin, stabiliser with nav lights, curved skids) in #95. |
 | 2026-12-16 | "Add a story scene before the car chase showing stolen art being loaded into the G wagon." Cards: a famous Uffizi painting; watch from hiding (rooftop or alley); a pure cutscene. Mockup card: "Swap to Birth of Venus", then "Proceed with PR". | R31, issue #94: five-shot cutscene before the handler's call, PR #96. |
 | 2026-12-19 | "For the car chase, prevent bot cars from bouncing", then "Prevent from bouncing up and down, not from collisions". | Oncoming cars were thrown into the air on every downhill (a sign error in their height step); they now stay on the road surface, tested in `tests/chase.spec.js`. The off-roader keeps its short hops over crests (#101). |
+| 2026-12-19 | "For the helicopter chase, why is there intermittent shaking/blurriness?" (seen on iOS). Card: "Fix only the heading jumps". | R30: the route direction stepped every 2 m (still on two frames in three, then up to 3° at once on bends), and the helicopters and camera followed it; it is now blended smoothly between route points (issue #102, PR #103). The camera's frame-rate smoothing and the tailgate shake were left as they are. |
 | 2026-12-19 | "Make the helicopter chase slightly more challenging with altitude changes and allow descend button as well." Cards: letting go "Hold its height"; Descend in the "Bottom left corner". Difficulty as playable variants. | R30, issue #104: he climbs and dives along the loop (too far above or below hides him), Descend bottom left, `?variant=alt-gentle` / medium (default) / `alt-steep` with playtester numbers, in PR #106. |
 
 ## 4. Open backlog
