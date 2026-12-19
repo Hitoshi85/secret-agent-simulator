@@ -4,7 +4,7 @@
 // press Pull inside the green band of the altimeter. Too early or too late is a short fail card and
 // a retry of the freefall alone. Under the canopy, steer and hold Brake onto the contact's
 // speedboat deck; a splash anywhere else retries the canopy. Then she hands over the wheel: run the
-// boat up the coast to the dock before the clock runs out (a late run retries just the boat).
+// boat up the coast to the dock before the clock runs out (a late run, or a third hit on the rocks or the pier, retries just the boat).
 import * as THREE from 'three';
 import { makeFigure, setPose } from '../people/figure.js';
 import { buildIsland, SUN } from './island.js';
@@ -128,7 +128,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       const b = c.run, d = toDock(b), e = dockEnd(), left = Math.ceil(b.left);
       $('cSightL').textContent = 'TO THE DOCK'; $('cSightN').textContent = km(d);
       $('cSightBar').style.width = `${Math.max(4, 100 - d / 5).toFixed(1)}%`;
-      $('locSub').textContent = `Coast run · 0:${String(left).padStart(2, '0')} left`;
+      $('locSub').textContent = `Coast run · 0:${String(left).padStart(2, '0')} left · hits ${b.hits}/${rtune.maxHits}`;
       $('cAlt').textContent = `${Math.round(b.v * KMH)} km/h`;
       $('cBrake').classList.toggle('on', c.throttle); $('cDown').classList.toggle('on', c.slow);
       tag(w, h, e.x, 4, e.z, `Dock ${km(d)}`);
@@ -250,6 +250,12 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       <p>The tide drops off the reef while you're still ${Math.round(toDock(c.run))} m from the dock. She takes the wheel and heads back out to wait for dark.</p>
       <button type="button" data-maui="reboat">Run the coast again</button>${QUIT}`);
   }
+  function wrecked() {
+    c.status = 'failed'; c.fails++; pill('', '');
+    card(`<p class="kicker">Mission · Maui Drop</p><h2>Hull holed</h2>
+      <p>The third knock opens a seam in the hull, ${Math.round(toDock(c.run))} m short of the dock. She nurses the boat back out to the handover point to try again.</p>
+      <button type="button" data-maui="reboat">Run the coast again</button>${QUIT}`);
+  }
   function missed() {
     c.status = 'failed'; c.fails++; pill('', '');
     const d = Math.round(Math.hypot(c.boat.x - c.canopy.x, c.boat.z - c.canopy.z));
@@ -282,7 +288,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       c.throttle = input.diveBtn || k.dive || k.climb; c.slow = input.downBtn || k.down;
       sail(c.run, dt, c.steer, c.throttle, c.slow, rtune); placeBoat(); fitCam(false);
       c.rockAhead = rockAhead(c.run); hud(w, h);
-      if (c.run.state === 'docked') docked(); else if (c.run.state === 'late') late();
+      if (c.run.state === 'docked') docked(); else if (c.run.state === 'late') late(); else if (c.run.state === 'wrecked') wrecked();
       return;
     }
     if (c.stage === 'canopy') {

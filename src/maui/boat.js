@@ -4,7 +4,7 @@
 // turns you back. Come alongside the end of the pier slowly to dock. Metres, x east, z south.
 import { coastX, height } from './drop.js';
 
-export const RUN = { cruise: 12, full: 21, slow: 5, turn: 0.9, time: 40, dockSpeed: 10 };
+export const RUN = { cruise: 12, full: 21, slow: 5, turn: 0.9, time: 40, dockSpeed: 10, maxHits: 3 }; // the third hit on rocks or the pier ends the run (owner's pick, 2026-12-19)
 // Feel to try with ?variant= (Hitoshi picks by playing): more time, or less.
 export const RUN_VARIANTS = { 'boat-easy': { time: 50 }, 'boat-hard': { time: 34, full: 23 } };
 export const DOCK = { z: -830, len: 34 }; // a pier straight out from the beach; its end is the berth
@@ -21,6 +21,10 @@ for (let z = -400; z > DOCK.z + 30; z -= 70) { const x = coastX(z) + 55; BUOYS.p
 export function newRun(x, z, t0 = 0, tune = RUN) {
   return { x, z, heading: 0, v: 4, steer: 0, hits: 0, aground: 0, t: 0, left: tune.time, state: 'running', hitCool: 0, t0, bump: 0 };
 }
+function hit(b) {
+  if (b.hitCool > 0) return;
+  b.hits++; b.hitCool = 1; b.v *= 0.3; b.bump = 0.6;
+}
 export function sail(b, dt, steer, throttle, slow, tune = RUN, rocks = ROCKS) {
   if (b.state !== 'running') return b;
   b.t += dt; b.left = tune.time - b.t; b.hitCool = Math.max(0, b.hitCool - dt); b.bump = Math.max(0, b.bump - dt);
@@ -36,19 +40,20 @@ export function sail(b, dt, steer, throttle, slow, tune = RUN, rocks = ROCKS) {
     const dx = b.x - rx, dz = b.z - rz, d = Math.hypot(dx, dz);
     if (d < r + 1.6) {
       b.x = rx + dx / d * (r + 1.7); b.z = rz + dz / d * (r + 1.7);
-      if (b.hitCool <= 0) { b.hits++; b.hitCool = 1; b.v *= 0.3; b.bump = 0.6; }
+      hit(b);
     }
   }
   const e = dockEnd(), ex = b.x - e.x, ez = b.z - e.z;
   // The pier itself, short of the berth at its end: solid, you glance off its side.
   if (ex <= -4 && ex > -DOCK.len - 2 && Math.abs(ez) < 3.8) {
     b.z = e.z + (ez < 0 ? -3.9 : 3.9);
-    if (b.hitCool <= 0) { b.hits++; b.hitCool = 1; b.v *= 0.3; b.bump = 0.6; }
+    hit(b);
   }
   if (Math.abs(ez) < 9 && ex > -4 && ex < 14) {
     if (b.v <= tune.dockSpeed) b.state = 'docked';
-    else if (b.hitCool <= 0) { b.hits++; b.hitCool = 1; b.v *= 0.3; b.bump = 0.6; } // too fast: you bounce off the pier
+    else hit(b); // too fast: you bounce off the pier
   }
+  if (b.state === 'running' && b.hits >= (tune.maxHits || RUN.maxHits)) b.state = 'wrecked';
   if (b.state === 'running' && b.left <= 0) { b.state = 'late'; b.left = 0; }
   return b;
 }

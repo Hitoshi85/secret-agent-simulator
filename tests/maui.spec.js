@@ -127,7 +127,7 @@ test('the title picks Maui Drop: fly to the ring at jump height, the hold cutsce
   expect(errors).toEqual([]);
 });
 
-test('Maui Drop: no green light below jump height; too early or too late retries the freefall; a miss retries the canopy; out of time retries the boat', async ({ page }) => {
+test('Maui Drop: no green light below jump height; too early or too late retries the freefall; a miss retries the canopy; out of time or three hits retries the boat', async ({ page }) => {
   test.setTimeout(180000);
   const errors = await open(page);
   await page.click('#cases [data-place="maui"]');
@@ -171,10 +171,15 @@ test('Maui Drop: no green light below jump height; too early or too late retries
     const e = M.dockEnd, R = M.run;
     R.x = e.x - 18; R.z = e.z + 30; R.heading = 0; R.v = 21;
     let crossed = false, minAbs = 99; t = 0;
-    while (R.state === 'running' && t < 4) { M.input.keys.climb = true; A.step(1 / 30); t += 1 / 30; minAbs = Math.min(minAbs, Math.abs(R.z - e.z)); if (R.z < e.z - 4) crossed = true; }
-    M.input.keys.climb = false;
+    while (R.state === 'running' && t < 1.5) { M.input.keys.climb = true; A.step(1 / 30); t += 1 / 30; minAbs = Math.min(minAbs, Math.abs(R.z - e.z)); if (R.z < e.z - 4) crossed = true; }
     const pier = { crossed, minAbs, hits: R.hits, state: R.state };
-    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again, ashore, outOfTime, reboat, pier };
+    // Keep ramming: the third hit holes the hull, and the retry restarts the boat run with no hits.
+    t = 0; while (M.status === 'playing' && t < 10) { R.heading = 0; M.input.keys.climb = true; A.step(1 / 30); t += 1 / 30; }
+    M.input.keys.climb = false;
+    const wreck = { state: R.state, hits: R.hits, status: M.status, card: document.getElementById('chaseBody').textContent };
+    M.action('reboat');
+    wreck.after = { status: M.status, hits: M.run.hits, state: M.run.state };
+    return { refused: low.refused, early, earlyCard, back, late, lateCard, missCard, missed, again, ashore, outOfTime, reboat, pier, wreck };
   }, [FLY, LAND]);
   expect(r.refused, 'Jump is refused over the ring below 1,800 m').toBe(false);
   expect(r.early).toBe('early');
@@ -206,5 +211,10 @@ test('Maui Drop: no green light below jump height; too early or too late retries
   expect(r.pier.minAbs).toBeGreaterThan(3.5);
   expect(r.pier.hits).toBeGreaterThan(0);
   expect(r.pier.state).toBe('running');
+  expect(r.wreck.hits).toBe(3);
+  expect(r.wreck.state).toBe('wrecked');
+  expect(r.wreck.status).toBe('failed');
+  expect(r.wreck.card).toContain('Hull holed');
+  expect(r.wreck.after).toEqual({ status: 'playing', hits: 0, state: 'running' });
   expect(errors).toEqual([]);
 });
