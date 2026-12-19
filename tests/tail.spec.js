@@ -137,7 +137,14 @@ test('Hide, Crouch and the keys; full Heat makes him bolt, a missed sprint fails
     // Full Heat: he bolts and the sprint starts; stand still and it runs out.
     T.action('retry'); T.heat = 101; A.step(1 / 30);
     out.bolt = T.villain.state; out.sprint = T.sprint; out.pill = document.getElementById('tPill').textContent; out.running = T.p.running;
-    for (let i = 0; i < 30 * 12 && T.status === 'tailing'; i++) { T.halt(); A.step(1 / 30); }
+    // Wait somewhere far from his whole route, so a route that doubles back cannot hand him back to you.
+    let far = null, best = -1;
+    for (let x = -80; x < 110; x += 2) for (let z = -146; z < 116; z += 2) {
+      if (!T.walkable(x, z)) continue;
+      let d = Infinity; for (let k = 0; k < T.route.x.length; k += 4) d = Math.min(d, Math.hypot(T.route.x[k] - x, T.route.z[k] - z));
+      if (d > best) { best = d; far = [x, z]; }
+    }
+    for (let i = 0; i < 30 * 12 && T.status === 'tailing'; i++) { T.halt(); T.p.x = far[0]; T.p.z = far[1]; A.step(1 / 30); }
     out.status = T.status; out.why = T.why; out.card = document.getElementById('chaseBody').textContent;
     // Retry, and lose him: stay put while he walks away.
     T.action('retry'); for (let i = 0; i < 30 * 60 && T.status === 'tailing'; i++) { T.halt(); A.step(1 / 30); }
