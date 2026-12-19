@@ -1,6 +1,7 @@
 // The night helicopter chase's rules, with no 3D or page code: the route over Florence, the landmarks
-// you can fly into, how your helicopter flies (steering, Climb, crashes), how the black helicopter
-// flies, and what hides him. Craft live in route coordinates like the car chase: s metres along the
+// you can fly into, how your helicopter flies (steering, Climb and Descend, crashes), how the black
+// helicopter flies (weaving, and climbing and diving along a height profile you have to match), and
+// what hides him. Craft live in route coordinates like the car chase: s metres along the
 // route, d metres to the right of it, psi their heading relative to it, v speed (m/s), y height (m).
 import { sightStep } from '../chase/drive.js';
 
@@ -8,6 +9,7 @@ export const KMH = 3.6;
 export const TOP = 42;           // about 150 km/h
 export const CRUISE = 52;        // metres: above every rooftop, below the dome, the towers and the Duomo's front
 export const CEILING = 135;
+export const FLOOR = 30;         // metres: lowest you can go, a few metres over the tallest palazzo roofs
 const BANK = 70;                 // metres either side of the route before the city edge turns you back
 
 // A loop over the slice of Florence (x east, z south): up from Palazzo Pitti over Ponte Vecchio, past
@@ -57,17 +59,36 @@ export const OBSTACLES = [
   { id: 'tower', name: 'Palazzo Vecchio’s tower', x: -32, z: 465, top: 102, r: () => 7 },
   { id: 'front', name: 'the Duomo’s front', x: -119, z: 0, top: 60, r: (y) => (y < 47 ? 22 : 14), box: [-123, -34, -115, 34] },
   { id: 'baptistery', name: 'the Baptistery', x: -165, z: 0, top: 48, r: () => 18 },
+  // Only in the way once you descend below cruise height.
+  { id: 'nave', name: 'the Duomo’s roof', x: -72, z: 0, top: 37, box: [-117, -21, -27, 21] },
+  { id: 'palazzo', name: 'Palazzo Vecchio', x: -12, z: 465, top: 42, box: [-42, 426, 18, 505] },
 ];
 const HULL = 3; // the rotor's reach, roughly
 
+// How far (x, z) is from a landmark's outline at height y, in metres across the ground (0 or less:
+// inside it); Infinity above its top.
+export function gapTo(o, x, y, z) {
+  if (y > o.top) return Infinity;
+  if (o.box) { const [x0, z0, x1, z1] = o.box, dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1); return Math.hypot(dx, dz); }
+  const r = o.r(Math.max(0, y)); return r > 0 ? Math.hypot(x - o.x, z - o.z) - r : Infinity;
+}
+
 // Is (x, y, z) inside a landmark (with a margin)? Returns the obstacle or null.
 export function inside(x, y, z, margin = 0) {
-  for (const o of OBSTACLES) {
-    if (y > o.top + margin) continue;
-    if (o.box) { const [x0, z0, x1, z1] = o.box; if (x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin) return o; continue; }
-    const r = o.r(Math.max(0, y)); if (r > 0 && Math.hypot(x - o.x, z - o.z) < r + margin) return o;
-  }
+  for (const o of OBSTACLES) if (gapTo(o, x, y - margin, z) < margin) return o;
   return null;
+}
+
+// The height the black helicopter wants at s metres along the route: two slow swells that climb well
+// above cruise and dive down towards the rooftops. tune.alt scales how far (0 keeps him at cruise),
+// tune.altRate how quickly they come.
+export const ALT = { alt: 22, altRate: 1, window: 16 };
+export function profile(s, tune = {}) {
+  const a = tune.alt ?? ALT.alt, k = tune.altRate ?? ALT.altRate;
+  if (s < 120) return CRUISE; // a calm take-off
+  const ease = Math.min(1, (s - 120) / 150);
+  const w = 0.6 * Math.sin((s - 120) * k / 140) + 0.4 * Math.sin((s - 120) * k / 53 + 0.7);
+  return Math.max(FLOOR + 3, Math.min(CEILING - 10, CRUISE + 4 + a * w * ease));
 }
 
 export function newCraft(s, d, y = CRUISE) { return { s, d, y, psi: 0, v: 0, vy: 0, shake: 0, crashes: 0, hitCool: 0, bank: 0, x: 0, z: 0, lastHit: null }; }
@@ -79,9 +100,11 @@ export function place(c, route) {
   return r;
 }
 
-// Your helicopter: steer is -1 (left) to 1 (right), climb true while held.
-export function flyPlayer(c, route, dt, steer, climb, tune = {}) {
-  const r = sampleRoute(route, c.s, tmp), top = (tune.top || TOP) * (climb ? 0.78 : 1);
+// Your helicopter: steer is -1 (left) to 1 (right), lift 1 while Climb is held, -1 while Descend is
+// held (true counts as 1).
+export function flyPlayer(c, route, dt, steer, lift, tune = {}) {
+  lift = +lift || 0;
+  const r = sampleRoute(route, c.s, tmp), top = (tune.top || TOP) * (lift > 0 ? 0.78 : 1);
   if (c.v < top) c.v += (9 - 5 * c.v / top) * dt; else c.v = Math.max(top, c.v - 7 * dt);
   // Like the car: quick to turn; the route bending away turns you relative to it.
   const rate = steer * (tune.turn || 1.6) / (1 + c.v / 80);
@@ -89,10 +112,11 @@ export function flyPlayer(c, route, dt, steer, climb, tune = {}) {
   c.psi = Math.max(-1, Math.min(1, c.psi));
   c.d += c.v * Math.sin(c.psi) * dt; c.s += c.v * Math.cos(c.psi) * dt;
   if (Math.abs(c.d) > BANK) { c.d = Math.sign(c.d) * BANK; c.psi *= 0.5; }
-  // Climb: rise while held, sink back to cruise height when let go.
-  const want = climb ? 14 : c.y > CRUISE + 0.5 ? -7 : (CRUISE - c.y) * 2;
+  // Climb rises and Descend sinks while held; let go and you hold your height (Hitoshi's choice).
+  const want = lift > 0 ? 14 : lift < 0 ? -14 : 0;
   c.vy += (want - c.vy) * Math.min(1, dt * 3);
-  c.y = Math.max(CRUISE - 2, Math.min(CEILING, c.y + c.vy * dt));
+  c.y = Math.max(FLOOR, Math.min(CEILING, c.y + c.vy * dt));
+  if ((c.y === FLOOR && c.vy < 0) || (c.y === CEILING && c.vy > 0)) c.vy = 0;
   c.bank += (steer * 0.45 - c.bank) * Math.min(1, dt * 4);
   place(c, route);
   c.hitCool = Math.max(0, c.hitCool - dt); c.shake = Math.max(0, c.shake - dt);
@@ -112,15 +136,15 @@ export function bump(p, h) {
   if (g > 0 && g < 9 && Math.abs(h.d - p.d) < 6 && Math.abs(h.y - p.y) < 5) { p.v = Math.min(p.v, h.v * 0.85); p.s = h.s - 9; p.shake = 0.25; }
 }
 
-// The black helicopter weaves across the route, climbs over whatever is ahead, and eases off or
-// pushes on to keep the chase close.
+// The black helicopter weaves across the route, climbs and dives along his height profile, climbs over
+// whatever is ahead, and eases off or pushes on to keep the chase close.
 export function flyVillain(c, route, dt, gap, playerV, tune = {}) {
   const weave = (tune.weave ?? 1) * (22 * Math.sin(c.s / 95) + 9 * Math.sin(c.s / 37 + 1.3));
-  // Lift: look 70 m ahead for anything tall in his way and clear it by 10 m.
-  let lift = CRUISE;
+  // Lift: his profile, but look 70 m ahead for anything tall in his way and clear it by 10 m.
+  let lift = profile(c.s, tune);
   for (let a = 0; a <= 70; a += 10) {
     const r = sampleRoute(route, c.s + a, tmp), x = r.x + r.rx * weave, z = r.z + r.rz * weave;
-    for (const o of OBSTACLES) { const rr = o.box ? 26 : o.r(0) + 10; if (Math.hypot(x - o.x, z - o.z) < rr) lift = Math.max(lift, o.top + 10); }
+    for (const o of OBSTACLES) if (o.top + 10 > lift && gapTo(o, x, 0, z) < 10) lift = o.top + 10;
   }
   let target = (tune.top || TOP) * 0.98;
   if (gap > 220) target *= 0.6; else if (gap > 120) target *= 0.82; else if (gap < 35) target = Math.min((tune.top || TOP) + 6, playerV + 5);
@@ -129,7 +153,7 @@ export function flyVillain(c, route, dt, gap, playerV, tune = {}) {
   const dd = (weave - c.d) * Math.min(1, dt * 1.5);
   c.bank += (Math.max(-0.5, Math.min(0.5, dd * 3)) - c.bank) * Math.min(1, dt * 3);
   c.d += dd; c.s = Math.min(route.len - 2, c.s + c.v * dt);
-  c.vy += ((lift - c.y) * 1.2 - c.vy) * Math.min(1, dt * 2.5); c.y += c.vy * dt;
+  c.vy += (Math.max(-16, Math.min(16, (lift - c.y) * 1.2)) - c.vy) * Math.min(1, dt * 2.5); c.y += c.vy * dt;
   place(c, route);
 }
 

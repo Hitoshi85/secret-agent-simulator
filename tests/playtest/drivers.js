@@ -12,18 +12,23 @@ export const PERSONAS = {
     run: false, briefing: 25, read: 7, think: 2.5, notebook: 5, question: 45, route: 'nearest',
     phoneWrong: 0.5, misAccuse: 0.25, accuseAfter: 'all', sealFirst: 0.6, sealRetry: 0.8, guessEarly: false,
     drive: { delay: 0, noise: 1, gain: 0.25, dead: 0.12, lapse: 0.3, lapseLen: 0.6, brakeOnSlide: true },
+    // Night flight: changes height only once the HUD says so, half a second or more late.
+    fly: { react: 0.6, hud: true, stop: 3, noise: 8, lapse: 0.3, lapseLen: 0.6 },
   },
   // Knows the shortest route and the fewest actions: the fastest possible time.
   efficient: {
     run: true, briefing: 8, read: 2, think: 0.5, notebook: 0, question: 20, route: 'best',
     phoneWrong: 0, misAccuse: 0, accuseAfter: 'solved', sealFirst: 1, sealRetry: 1, guessEarly: true,
     drive: { delay: 0, noise: 0, gain: 0.25, dead: 0.08, lapse: 0, lapseLen: 0, brakeOnSlide: false },
+    fly: { react: 0, hud: false, stop: 3, noise: 0, lapse: 0, lapseLen: 0 },
   },
   // Taps fast, skips the Notebook, accuses and guesses early.
   careless: {
     run: true, briefing: 3, read: 1, think: 0.3, notebook: 0, question: 10, route: 'nearest',
     phoneWrong: 1, misAccuse: 0, accuseAfter: 2, sealFirst: 0.45, sealRetry: 0.6, guessEarly: true, guessSloppy: 0.3,
     drive: { delay: 0.1, noise: 1, gain: 0.45, dead: 0.05, lapse: 0.4, lapseLen: 0.6, brakeOnSlide: false },
+    // Night flight: quick, but goes by the HUD and lets go late, so overshoots.
+    fly: { react: 0.3, hud: true, stop: -2, noise: 12, lapse: 0.4, lapseLen: 0.6 },
   },
 };
 
@@ -253,11 +258,62 @@ export function playChase(A, name, seed, maxTries = 5) {
   return finish(run, { longestOut: outLongest, tries: tries.length, retries: tries.length - (run.result === 'won' ? 1 : 0), lowestSight: Math.round(lowest * 100) / 100, perTry: tries });
 }
 
+// ---- The night flight ----
+// Steers after his line across the route and changes height after him: the efficient pilot matches his
+// height all the time; the others wait for the HUD's "above / below you" or climb warning, react late
+// and look away now and then (the keys stay as they were).
+export function playHeli(A, name, seed, maxTries = 5) {
+  const P = PERSONAS[name].fly, r = rng(seed * 7919 + 5), run = newRun(A, 'heli', name, seed), H = A.heli, dt = 1 / 30;
+  window.__reseed(seed); H.start(); H.action('retry');
+  const tries = [];
+  let lowest = 1, outLongest = 0;
+  for (let k = 0; k < maxTries; k++) {
+    if (H.status === 'card') H.action('go');
+    for (let i = 0; i < 100 && H.status === 'count'; i++) { A.step(0.05); run.t += 0.05; }
+    let low = 1, out = 0, outMax = 0, wobble = 0, lapse = 0, lift = 0, pending = 0, wait = 0, level = 0, matched = 0, flown = 0;
+    const crashes0 = H.player.crashes, start = run.t;
+    while (H.status === 'flying' && run.t < CAP) {
+      const p = H.player, v = H.villain, dy = v.y - p.y;
+      if (r() < 0.02) wobble = (r() - 0.5) * 2 * P.noise;
+      const want = (v.d + wobble - p.d) * 0.03 - p.psi * 2;
+      // Height: what this pilot would press now.
+      let ideal;
+      if (H.warn) ideal = 1;
+      else if (P.hud) ideal = H.above || (lift && dy * lift > P.stop ? lift : 0); // let go once within `stop` m (below 0: past him)
+      else ideal = dy > P.stop ? 1 : dy < -P.stop ? -1 : 0;
+      if (lapse > 0) lapse -= dt;
+      else if (r() < P.lapse * dt) lapse = P.lapseLen * (0.5 + r());
+      else {
+        H.input.keys.left = want < -0.05; H.input.keys.right = want > 0.05;
+        if (ideal !== pending) { pending = ideal; wait = P.react * (0.5 + r()); }
+        if (wait > 0) wait -= dt; else lift = pending;
+      }
+      H.input.keys.climb = lift > 0; H.input.keys.down = lift < 0;
+      A.step(dt); run.t += dt;
+      low = Math.min(low, H.sight.value); flown += dt; if (Math.abs(H.villain.y - H.player.y) <= H.tune.window) matched += dt;
+      level = Math.max(level, Math.abs(dy));
+      out = H.sight.visible ? 0 : out + dt; outMax = Math.max(outMax, out);
+    }
+    H.input.keys = { left: false, right: false, climb: false, down: false };
+    const card = document.getElementById('chaseBody').textContent;
+    const why = H.status === 'done' ? (card.includes('CAUGHT UP') ? 'caught' : card.includes('never shook you off') ? 'sight' : 'end') : H.status;
+    const tr = { try: k + 1, result: why, s: Math.round((run.t - start) * 10) / 10, lowestSight: Math.round(low * 100) / 100, longestOut: Math.round(outMax * 10) / 10,
+      crashes: H.player.crashes - crashes0, closest: Math.round(H.closest), heightMatched: Math.round(100 * matched / Math.max(dt, flown)), worstHeight: Math.round(level) };
+    tries.push(tr); lowest = Math.min(lowest, low); outLongest = Math.max(outLongest, outMax);
+    run.log('fly', { ...tr, info: H.status === 'done' });
+    if (H.status === 'done') break;
+    run.t += 3; H.action('retry');
+  }
+  run.result = H.status === 'done' ? 'won' : 'gave up';
+  H.stop();
+  return finish(run, { longestOut: outLongest, tries: tries.length, retries: tries.length - (run.result === 'won' ? 1 : 0), lowestSight: Math.round(lowest * 100) / 100, perTry: tries });
+}
+
 function finish(run, extra) {
   const gap = longestGap(run);
   delete run.log; delete run.wait; delete run.walk; delete run.go;
-  const chase = run.mode === 'chase';
+  const chase = run.mode === 'chase' || run.mode === 'heli';
   return { ...run, t: Math.round(run.t * 10) / 10, ...extra, longestNoInfo: chase ? Math.round(extra.longestOut * 10) / 10 : gap.s, longestNoInfoBetween: chase ? ['out of sight', 'back in sight'] : [gap.from, gap.to] };
 }
 
-export const PLAY = { dossier: playDossier, compass: playSeals, chase: playChase };
+export const PLAY = { dossier: playDossier, compass: playSeals, chase: playChase, heli: playHeli };

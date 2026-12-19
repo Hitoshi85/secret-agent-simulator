@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b1612">
 <title>Secret Agent Simulator · Florence</title>
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three-0.187.0/three.module.js",
@@ -40,6 +40,7 @@
     <div id="cTag" class="ctag"></div>
     <canvas id="cSpeedo" aria-label="Speedometer"></canvas>
     <button id="cBrake" type="button">Brake</button>
+    <button id="cDown" type="button" hidden>Descend</button>
     <div id="cAlt" class="calt"></div>
     <div id="cWheel" aria-label="Steering"><i></i><u></u><span class="l">L</span><span class="r">R</span><b></b></div>
   </div>
@@ -49,7 +50,7 @@
     <button type="button" data-act="map">🗺 Map</button>
   </div>
   <p class="help chasehelp">Chase: ← → or A D to steer · Space, ↓ or S to brake · P pause</p>
-  <p class="help helihelp">Night flight: ← → or A D to steer · Space, ↑ or W to climb · P pause</p>
+  <p class="help helihelp">Night flight: ← → or A D to steer · Space, ↑ or W to climb · ↓ or S to descend · P pause</p>
   <p class="help">Tap or click to walk · drag to look · W A S D or arrows to walk · Shift to run · Q / E turn · N notebook · M map · P pause · F feedback</p>
 </div>
 <div id="map" class="overlay bigmap" hidden>
@@ -76,6 +77,6 @@
     <button type="button" id="start" class="close" data-act="start">Skip to Florence</button>
   </div>
 </div>
-<script type="module" src="game.js?v=33"></script>
+<script type="module" src="game.js?v=34"></script>
 </body>
 </html>
