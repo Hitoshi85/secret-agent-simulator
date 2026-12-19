@@ -75,3 +75,17 @@ export function makeBoat() {
   g.add(new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })));
   return merged(g);
 }
+
+// The open canopy: a curved ram-air wing of gold and red cells, its lines down to the jumper's
+// harness at the origin (canopy about 8 m overhead).
+export function makeCanopy() {
+  const g = new THREE.Group(), cells = 9, span = 9, cols = [std('#e9c95a'), std('#c8322b')];
+  for (let i = 0; i < cells; i++) {
+    const a = (i / (cells - 1) - 0.5) * 1.1;
+    g.add(m(new THREE.BoxGeometry(span / cells + 0.02, 0.55, 3.2), cols[i % 2], Math.sin(a) * 5.2, Math.cos(a) * 5.2 + 3, 0, 0, 0, -a));
+  }
+  const out = merged(g), pts = [];
+  for (let i = 0; i < cells; i += 2) { const a = (i / (cells - 1) - 0.5) * 1.1; pts.push(new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(Math.sin(a) * 5, Math.cos(a) * 5 + 2.8, 0)); }
+  out.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#333333' })));
+  return out;
+}
