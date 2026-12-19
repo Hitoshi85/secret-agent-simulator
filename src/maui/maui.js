@@ -39,18 +39,18 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   // rise, swell and drift astern, on one shared material.
   const puffTex = (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
-    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,140,40,1)'); gr.addColorStop(0.5, 'rgba(255,120,40,0.6)'); gr.addColorStop(1, 'rgba(255,110,40,0)');
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,120,20,1)'); gr.addColorStop(0.55, 'rgba(255,100,20,0.85)'); gr.addColorStop(1, 'rgba(255,90,20,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const puffMat = new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0.85, fog: false });
-  const smoke = new THREE.Group(), PUFFS = 9;
+  const puffMat = new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 1, fog: false });
+  const smoke = new THREE.Group(), PUFFS = 12;
   for (let i = 0; i < PUFFS; i++) smoke.add(new THREE.Sprite(puffMat));
   smoke.visible = false; scene.add(smoke);
   function placeSmoke(x, z) {
     smoke.position.set(x, 0, z);
     for (let i = 0; i < PUFFS; i++) {
       const a = (c.clock * 0.25 + i / PUFFS) % 1, p = smoke.children[i];
-      p.position.set(Math.sin(i * 2.4) * 2 * a, 2 + a * 70, 6 + a * 45); p.scale.setScalar(5 + a * 30);
+      p.position.set(Math.sin(i * 2.4) * 4 * a, 4 + a * 150, 8 + a * 70); p.scale.setScalar(14 + a * 60);
     }
   }
 
