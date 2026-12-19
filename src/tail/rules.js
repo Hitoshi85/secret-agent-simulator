@@ -294,7 +294,7 @@ export function stepVillain(v, route, dt, tune, rand = Math.random) {
 export const looking = (v) => v.state === 'look' && v.turnK > 0.6;
 
 // ---- What he notices ----
-// How exposed the player is to him right now, 0..1, and why. p: { x, z, stance: 'walk'|'run'|'crawl'|'wall'|'hidden', spot }.
+// How exposed the player is to him right now, 0..1, and why. p: { x, z, stance: 'walk'|'run'|'crouch'|'wall'|'hidden', spot }.
 export const CONE = Math.cos(70 * Math.PI / 180);
 export function exposure(v, p, tune, out = {}) {
   out.seen = 0; out.close = 0; out.why = '';
@@ -305,16 +305,16 @@ export function exposure(v, p, tune, out = {}) {
   const clear = sightClear(v.x, v.z, p.x, p.z);
   // Tailing too close (or running within earshot) gets noticed even with his back to you.
   if (clear || d < 3) {
-    if (d < tune.close && p.stance !== 'crawl') { out.close = 1 - 0.5 * d / tune.close; out.why = 'close'; }
+    if (d < tune.close && p.stance !== 'crouch') { out.close = 1 - 0.5 * d / tune.close; out.why = 'close'; }
     else if (p.stance === 'run' && d < 16) { out.close = 0.6 * (1 - d / 16); out.why = 'run'; }
   }
   if (!looking(v) || !clear) return out;
   const fx = Math.sin(v.face), fz = Math.cos(v.face);
   if ((dx * fx + dz * fz) / (d || 1) < CONE) return out;
-  const L = out.light, crawl = p.stance === 'crawl', wall = p.stance === 'wall';
-  let range = tune.range * (0.55 + 0.45 * L) * (crawl ? 0.7 : 1) * (wall ? 0.75 : 1);
+  const L = out.light, crouch = p.stance === 'crouch', wall = p.stance === 'wall';
+  let range = tune.range * (0.55 + 0.45 * L) * (crouch ? 0.7 : 1) * (wall ? 0.75 : 1);
   if (d > range) return out;
-  const vis = (0.45 + 0.55 * L) * (crawl ? 0.45 : 1) * (wall ? 0.35 : 1) * (p.stance === 'run' ? 1.3 : 1);
+  const vis = (0.45 + 0.55 * L) * (crouch ? 0.45 : 1) * (wall ? 0.35 : 1) * (p.stance === 'run' ? 1.3 : 1);
   out.seen = vis * (0.35 + 0.65 * (1 - d / range)); out.why = L < SHADOW ? 'shadow' : 'light';
   return out;
 }

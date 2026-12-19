@@ -2,17 +2,17 @@
 // foot by a different route every play; follow him without being noticed and see which door he goes
 // into. Tap to walk (double-tap to run), drag to look. He stops to look back now and then (a warning
 // shows first): get out of his sight round a corner, press against a wall, slip into a dark doorway
-// or behind a cart, or crawl. Heat rises while he sees you (worse in lamplight and up close) and when
+// or behind a cart, or crouch low and walk on bent knees. Heat rises while he sees you (worse in lamplight and up close) and when
 // you tail too close; at full Heat he bolts and you get a short sprint to catch sight of him again.
 // Lose sight of him for 10 s and he is gone. Its own scene and camera; the rules are in rules.js.
 import * as THREE from 'three';
 import { buildTown } from './town.js';
-import { makeFigure, randomLook, setPose, PEOPLE_MATERIAL } from '../people/figure.js';
+import { makeFigure, randomLook, setPose, crouchFrames, PEOPLE_MATERIAL } from '../people/figure.js';
 import { AGENT_LOOK } from '../agent.js';
 import { BOUNDS, EDGES, PIAZZAS, WELL, SPOTS, NAMES, cellAt, walkable, findPath, lightAt, wallNear, SHADOW, tuneFor, makeRoute, newVillain, stepVillain, looking, exposure, heatStep, youSee, sightStep, sampleRoute } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
-export const SPEED = { walk: 3.0, run: 5.6, crawl: 1.2, sprint: 6.4 };
+export const SPEED = { walk: 3.0, run: 5.6, crouch: 1.5, sprint: 6.4 };
 const v3 = new THREE.Vector3(), ex = {}, r1 = {};
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -27,7 +27,7 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
 
   // You and him: each with its own copy of the people material, tinted by the light where they stand.
   const fig = (look) => { const m = makeFigure(look); m.material = PEOPLE_MATERIAL.clone(); m.castShadow = false; m.rotation.order = 'YXZ'; const g = new THREE.Group(); g.add(m); scene.add(g); return { g, m }; };
-  const me = fig(AGENT_LOOK);
+  const me = fig(AGENT_LOOK), meCrouch = crouchFrames(AGENT_LOOK);
   const him = fig(randomLook({ top: '#2a2420', bottom: '#1d1a18', coat: true, hat: '#151312', skirt: false, longHair: false, hair: '#1a1410', skin: '#c99a78', bag: '#3a2614', scale: 1.02 }));
   // A gold ring on the hiding place you are near, and the tap marker.
   const ringM = new THREE.MeshBasicMaterial({ color: '#f2c14e', transparent: true, opacity: 0.9, depthWrite: false, fog: false });
@@ -37,13 +37,13 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
 
   const cam = { yaw: 0, pitch: -0.12, lastDrag: -1e9, actual: 6 };
   const c = { status: 'off', tune, variant: variant || 'normal', route: null, villain: null, p: null, heat: 0, sight: null, total: 0, clock: 0, sprint: 0, ex, spot: null, stats: null, seed: 0, me: me.g, him: him.g, camera, cam };
-  const input = { keys: { crawl: false, hide: false } };
+  const input = { keys: { crouch: false, hide: false } };
 
   function load() {
     c.route = makeRoute(tune);
     c.villain = newVillain(c.route, tune);
     const r = sampleRoute(c.route, 0, r1);
-    c.p = { x: r.x, z: r.z, heading: Math.atan2(r.tx, r.tz), path: null, stance: 'walk', crawl: false, spot: null, walking: false, running: false, walked: 0, phase: 0, speedScale: 1 };
+    c.p = { x: r.x, z: r.z, heading: Math.atan2(r.tx, r.tz), path: null, stance: 'walk', crouch: false, spot: null, walking: false, running: false, walked: 0, phase: 0, speedScale: 1 };
     c.heat = 0; c.sight = { value: 1, visible: true, wasVisible: true, losses: 0 }; c.total = 0; c.sprint = 0; c.sawDoor = false; c.why = '';
     c.stats = { maxHeat: 0, closest: 1e9, bolts: 0, hides: 0, looks: 0, seenLooks: 0 };
     cam.yaw = c.p.heading; cam.pitch = -0.12; cam.lastDrag = -1e9;
@@ -52,23 +52,23 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
   }
 
   // ---- Moving ----
-  function stand() { c.p.stance = c.p.crawl ? 'crawl' : 'walk'; c.p.spot = null; }
+  function stand() { c.p.stance = c.p.crouch ? 'crouch' : 'walk'; c.p.spot = null; }
   c.walkTo = (x, z, run = false) => {
     if (c.status !== 'tailing') return false;
     const path = findPath(c.p.x, c.p.z, x, z);
     if (!path) { toast('You can’t get there from here'); return false; }
     if (c.p.stance === 'hidden' || c.p.stance === 'wall') { if (c.p.stance === 'hidden') { const s = c.p.spot; c.p.x = s.hx + s.fx * 0.6; c.p.z = s.hz + s.fz * 0.6; } stand(); }
-    if (run) c.p.crawl = false;
+    if (run) c.p.crouch = false;
     c.p.path = path; c.p.running = run || c.villain.state === 'bolt';
     const end = path[path.length - 1]; marker.position.set(end[0], 0.05, end[1]); marker.material.opacity = 1;
     $('hint').classList.add('done');
     return true;
   };
-  c.crawl = () => {
+  c.crouch = () => {
     if (c.status !== 'tailing') return false;
-    c.p.crawl = !c.p.crawl; if (c.p.crawl) c.p.running = false;
-    if (c.p.stance === 'walk' || c.p.stance === 'crawl' || c.p.stance === 'run') c.p.stance = c.p.crawl ? 'crawl' : 'walk';
-    return c.p.crawl;
+    c.p.crouch = !c.p.crouch; if (c.p.crouch) c.p.running = false;
+    if (c.p.stance === 'walk' || c.p.stance === 'crouch' || c.p.stance === 'run') c.p.stance = c.p.crouch ? 'crouch' : 'walk';
+    return c.p.crouch;
   };
   // Hide: into the hiding place you are near, else flat against a wall; again to step out.
   c.hide = () => {
@@ -94,8 +94,8 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
     let dir = null;
     if (k && (k.forward || k.right)) { const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw); dir = [fx * k.forward - fz * k.right, fz * k.forward + fx * k.right]; }
     if (dir && (p.stance === 'hidden' || p.stance === 'wall')) { if (p.stance === 'hidden') { p.x = p.spot.hx + p.spot.fx * 0.6; p.z = p.spot.hz + p.spot.fz * 0.6; } stand(); }
-    if (dir) { p.path = null; p.running = !!k.run || bolt; if (p.running) p.crawl = false; }
-    const speed = p.crawl ? SPEED.crawl : p.running ? (bolt ? SPEED.sprint : SPEED.run) : SPEED.walk;
+    if (dir) { p.path = null; p.running = !!k.run || bolt; if (p.running) p.crouch = false; }
+    const speed = p.crouch ? SPEED.crouch : p.running ? (bolt ? SPEED.sprint : SPEED.run) : SPEED.walk;
     let moved = 0;
     if (dir) {
       const l = Math.hypot(dir[0], dir[1]), sx = dir[0] / l * speed * dt, sz = dir[1] / l * speed * dt;
@@ -112,8 +112,8 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
       if (!p.path.length) p.path = null;
     }
     p.walking = moved > 0; if (!p.walking && !p.path) p.running = false;
-    if (p.stance !== 'hidden' && p.stance !== 'wall') p.stance = p.crawl ? 'crawl' : p.running && p.walking ? 'run' : 'walk';
-    p.walked += moved; p.phase += moved / (p.crawl ? 0.9 : p.running ? 2.6 : 1.6);
+    if (p.stance !== 'hidden' && p.stance !== 'wall') p.stance = p.crouch ? 'crouch' : p.running && p.walking ? 'run' : 'walk';
+    p.walked += moved; p.phase += moved / (p.crouch ? 1.0 : p.running ? 2.6 : 1.6); // a crouched step is short: about 0.5 m
   }
 
   // ---- Drawing ----
@@ -121,9 +121,9 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
   function place() {
     const p = c.p, v = c.villain;
     me.g.position.set(p.x, 0, p.z); me.m.rotation.y = Math.atan2(-Math.sin(p.heading), -Math.cos(p.heading));
-    const crawl = p.stance === 'crawl', hid = p.stance === 'hidden', wall = p.stance === 'wall';
-    me.m.rotation.x = crawl ? -1.5 : 0; me.m.position.y = crawl ? 0.2 : 0; me.m.scale.set(1, hid || wall ? 0.8 : 1, 1);
-    setPose(me.m, p.walking ? p.phase : 0.25);
+    const crouch = p.stance === 'crouch', hid = p.stance === 'hidden', wall = p.stance === 'wall';
+    me.m.scale.set(1, hid || wall ? 0.8 : 1, 1);
+    setPose(me.m, p.walking ? p.phase : 0.25, crouch ? meCrouch : null);
     tint(me.m, lightAt(p.x, p.z), hid ? 0.45 : 1);
     him.g.position.set(v.x, 0, v.z); him.g.visible = v.state !== 'gone';
     him.m.rotation.y = Math.atan2(-Math.sin(v.face), -Math.cos(v.face));
@@ -138,10 +138,10 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
     // Walking: swing round behind you. Standing still or hiding: turn to watch him.
     if (p.walking || p.path) { p.still = 0; if (c.clock - cam.lastDrag > 2.5) cam.yaw += angDiff(p.heading, cam.yaw) * Math.min(1, dt * 1.5); }
     else if ((p.still = (p.still || 0) + dt) > 0.6 && c.clock - cam.lastDrag > 2.5 && c.sight.visible && c.villain.state !== 'gone') cam.yaw += angDiff(Math.atan2(c.villain.x - p.x, c.villain.z - p.z), cam.yaw) * Math.min(1, dt * 2);
-    const bx = -Math.sin(cam.yaw), bz = -Math.cos(cam.yaw), want = p.crawl ? 4.6 : 6;
+    const bx = -Math.sin(cam.yaw), bz = -Math.cos(cam.yaw), want = p.crouch ? 4.6 : 6;
     let d = 1.2; while (d < want && cellAt(p.x + bx * (d + 0.4), p.z + bz * (d + 0.4)) !== 0) d += 0.25;
     cam.actual = snap ? d : cam.actual + (d - cam.actual) * Math.min(1, dt * (d < cam.actual ? 14 : 3));
-    const h = p.crawl ? 1.9 : 2.9;
+    const h = p.crouch ? 2.2 : 2.9;
     camera.position.set(p.x + bx * cam.actual, h, p.z + bz * cam.actual);
     camera.lookAt(camera.position.x - bx * 20, h + Math.tan(cam.pitch) * 20 + 1.2, camera.position.z - bz * 20);
     town.userData.sky.position.copy(camera.position);
@@ -171,10 +171,10 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
     $('tHeatL').textContent = c.heat >= 99.9 ? 'BLOWN' : c.heat >= 65 ? 'ALARMED' : c.heat >= 30 ? 'SUSPICIOUS' : 'UNNOTICED';
     $('tHeat').classList.toggle('hot', c.heat >= 65);
     const L = lightAt(p.x, p.z);
-    $('tStance').textContent = p.stance === 'hidden' ? (p.spot.kind === 'door' ? 'HIDDEN · DOORWAY' : 'HIDDEN · BEHIND CART') : p.stance === 'wall' ? 'FLAT AGAINST THE WALL' : `${L < SHADOW ? 'IN SHADOW' : 'IN LAMPLIGHT'}${p.crawl ? ' · CRAWLING' : p.stance === 'run' ? ' · RUNNING' : ''}`;
+    $('tStance').textContent = p.stance === 'hidden' ? (p.spot.kind === 'door' ? 'HIDDEN · DOORWAY' : 'HIDDEN · BEHIND CART') : p.stance === 'wall' ? 'FLAT AGAINST THE WALL' : `${L < SHADOW ? 'IN SHADOW' : 'IN LAMPLIGHT'}${p.crouch ? ' · CROUCHING' : p.stance === 'run' ? ' · RUNNING' : ''}`;
     $('tStance').className = `tstance ${p.stance === 'hidden' || p.stance === 'wall' ? 'hid' : L < SHADOW ? 'dark' : 'lit'}`;
     const hb = $('tHide'); hb.textContent = p.stance === 'hidden' || p.stance === 'wall' ? 'Step out' : 'Hide'; hb.classList.toggle('on', !!c.spot || p.stance === 'hidden' || p.stance === 'wall');
-    $('tCrawl').classList.toggle('on', p.crawl);
+    $('tCrouch').classList.toggle('on', p.crouch);
     const pill = $('tPill');
     let msg = null, cls = 'cpill red';
     if (v.state === 'bolt') msg = `He’s running! Catch sight of him · ${Math.ceil(c.sprint)} s`;
@@ -197,14 +197,14 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
     load(); c.status = 'card';
     card(`<div class="gadget"><p class="kicker">Mission · Night tail · Handler</p><p class="msg">San Gimignano, twenty to midnight. The courier who brought the crate out of Florence is crossing town on foot to hand something over.</p>
       <p class="msg">Follow him and see <b>which door he goes into</b>. If he spots you, he runs and the contact is gone.</p>
-      <p class="small">Tap the street to walk, double-tap to run. When he stops to look back (⚠ warns you first), get out of his sight: round a corner, into a dark doorway or behind a cart (Hide), flat against a wall, or Crawl. Lamplight gives you away, shadows hide you, and tailing too close makes him nervous.</p>
+      <p class="small">Tap the street to walk, double-tap to run. When he stops to look back (⚠ warns you first), get out of his sight: round a corner, into a dark doorway or behind a cart (Hide), flat against a wall, or Crouch and creep on. Lamplight gives you away, shadows hide you, and tailing too close makes him nervous.</p>
       <button type="button" data-tail="go">Start the tail</button>${QUIT}</div>`);
   };
   c.action = (a) => {
     if (a === 'go') { card(''); c.status = 'tailing'; return true; }
     if (a === 'retry') { load(); c.action('go'); return true; }
     if (a === 'quit') { c.stop(); onDone(); return true; }
-    if (a === 'crawl') return c.crawl();
+    if (a === 'crouch') return c.crouch();
     if (a === 'hide') return c.hide();
     return false;
   };
@@ -249,7 +249,7 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
     if (v.state === 'door' && sees) c.sawDoor = true;
     // Heat full: he bolts, and you get a short sprint to catch sight of him again.
     if (c.heat >= 100 && v.state !== 'bolt' && v.state !== 'door' && v.state !== 'gone') {
-      v.state = 'bolt'; v.t = 0; c.sprint = tune.sprint; c.stats.bolts++; c.p.crawl = false; if (c.p.stance !== 'walk') stand(); c.p.running = true;
+      v.state = 'bolt'; v.t = 0; c.sprint = tune.sprint; c.stats.bolts++; c.p.crouch = false; if (c.p.stance !== 'walk') stand(); c.p.running = true;
       if (onSting) onSting(); if (navigator.vibrate) navigator.vibrate(120);
     }
     if (v.state === 'bolt') {
@@ -292,13 +292,13 @@ export function makeTail({ renderer, toast, variant, onDone, onSting }) {
       <g font-family="Georgia,serif" font-size="10" fill="#e9dcbf"><text x="${+X(18) + 2}" y="${Z(18)}">Cisterna</text><text x="${X(-62)}" y="${Z(-50)}">Duomo</text></g></svg>`;
   };
 
-  // Buttons and keys: Crawl (C), Hide (Space or H).
-  $('tCrawl').addEventListener('click', () => c.crawl());
+  // Buttons and keys: Crouch (C), Hide (Space or H).
+  $('tCrouch').addEventListener('click', () => c.crouch());
   $('tHide').addEventListener('click', () => c.hide());
   addEventListener('keydown', (e) => {
     if (c.status !== 'tailing' || e.repeat) return;
     const k = e.key.toLowerCase();
-    if (k === 'c') c.crawl(); else if (k === ' ' || k === 'h') c.hide();
+    if (k === 'c') c.crouch(); else if (k === ' ' || k === 'h') c.hide();
   });
   document.addEventListener('click', (e) => { const b = e.target.closest('button[data-tail]'); if (b) c.action(b.dataset.tail); });
   c.halt = () => { if (c.p) c.p.path = null; };

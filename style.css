@@ -280,13 +280,17 @@ body.heli .chasehelp { display: none; }
 body.heli .helihelp { display: block; top: calc(170px + env(safe-area-inset-top)); bottom: auto; }
 @media (hover: none), (pointer: coarse) { body.heli .helihelp { display: none; } }
 body.heli .calt { display: block; position: absolute; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); width: 100px; text-align: center; padding: 4px 0; border-radius: 10px; background: rgba(16, 20, 27, .72); color: #cfe0ff; font: 700 12px -apple-system, Helvetica, sans-serif; letter-spacing: 1px; }
-body.heli #cBrake.on { background: #2f6fd0; border-color: #9cc2ff; box-shadow: 0 0 22px rgba(80, 150, 255, .55); }
+/* Descend mirrors Climb in the bottom left corner (Hitoshi's choice); the speedometer moves up to the middle. */
+#cDown { position: absolute; left: 12px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 100px; min-height: 54px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(16, 20, 27, .86); color: #fff; font: 700 16px -apple-system, Helvetica, sans-serif; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#cDown[hidden] { display: none; }
+body.heli #cSpeedo { left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
+body.heli #cDown.on, body.heli #cBrake.on { background: #2f6fd0; border-color: #9cc2ff; box-shadow: 0 0 22px rgba(80, 150, 255, .55); }
 .sheet #cases button.bonus { border-style: dashed; background: #f3ecdf; }
 .sheet #cases button.bonus[aria-pressed="true"] { border-style: solid; background: #e6ecf5; }
 #cases button.bonus .no { color: #2f5d8a; }
 #title .sheet button[hidden] { display: none; }
 
-/* The Night Tail mission (src/tail/tail.js): In Sight and Heat at the top right, the stance chip, Crawl and Hide at the bottom, a tag over him. */
+/* The Night Tail mission (src/tail/tail.js): In Sight and Heat at the top right, the stance chip, Crouch and Hide at the bottom, a tag over him. */
 #tHeat, #tail, .tailhelp { display: none; }
 body.tailing #tail:not([hidden]) { display: block; }
 body.tailing #cSight { display: block; font-size: 11px; letter-spacing: 1px; min-width: 120px; }
@@ -302,7 +306,7 @@ body.tailing .tailhelp { display: block; top: calc(170px + env(safe-area-inset-t
 #tail .ctag[hidden] { display: none; }
 #tail .ctag.warn { border-color: #ff7a5a; color: #ffb09a; }
 #tail .ctag.warn::after { border-top-color: #ff7a5a; }
-#tail .cpill { top: calc(128px + env(safe-area-inset-top)); }
+#tail .cpill { top: calc(172px + env(safe-area-inset-top)); } /* below the pause and feedback buttons */
 .tstance { position: absolute; left: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); padding: 5px 10px; border-radius: 10px; background: rgba(16, 20, 27, .78); font: 700 11px -apple-system, Helvetica, sans-serif; letter-spacing: 1px; color: #f4ecdc; }
 .tstance.dark { color: #9fb6e8; } .tstance.lit { color: #ffcf7a; } .tstance.hid { color: #9fe0a8; }
 .tbtns { position: absolute; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 10px; justify-content: space-between; }

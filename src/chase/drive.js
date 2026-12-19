@@ -69,7 +69,8 @@ export function moveTraffic(list, road, dt, player) {
   for (const t of list) {
     t.s -= t.v * dt; t.d = -1.4;
     if (t.s < player.s - 40) { t.s = player.s + 450 + Math.random() * 350; }
-    vertical(t, road, dt);
+    // They drive towards -s, so free flight would launch them off every downhill: keep them on the road.
+    const r = sampleRoad(road, t.s, tmp); t.y = r.y; t.vy = -r.slope * t.v; t.air = 0; t.landed = false;
     if (Math.abs(t.s - player.s) < 3.6 && Math.abs(t.d - player.d) < 1.9 && !t.hit) { crash(player); t.hit = 1.5; }
     if (t.hit) t.hit = Math.max(0, t.hit - dt);
   }

@@ -1,6 +1,6 @@
 // The Night Tail mission (src/tail/): picked on the title, it starts a night San Gimignano; the AI
 // playtester's efficient follower sees his door after 30–45 s; every play takes another route;
-// lamplight, closeness and standing make him notice you, while shadows, crawling, doorways and walls
+// lamplight, closeness and standing make him notice you, while shadows, crouching, doorways and walls
 // hide you; full Heat makes him bolt and a missed sprint fails the mission; pause shows the map; Back
 // to the title leaves cleanly; every view stays within the phone budget.
 const fs = require('fs');
@@ -27,9 +27,9 @@ test('the title picks Night Tail; a careful follower sees his door after 30–45
   await expect(page.locator('#start')).toBeHidden();
   await page.click('#begin');
   await expect(page.locator('#chaseBody')).toContainText('which door he goes into');
-  await expect(page.locator('#tCrawl')).toBeHidden(); // under the card
+  await expect(page.locator('#tCrouch')).toBeHidden(); // under the card
   await page.click('#chaseBody [data-tail="go"]');
-  await expect(page.locator('#tCrawl')).toBeVisible();
+  await expect(page.locator('#tCrouch')).toBeVisible();
   await expect(page.locator('#tHeat')).toBeVisible();
   const r = await page.evaluate(async () => {
     const A = window.__agent; A.paused = true;
@@ -68,7 +68,7 @@ test('every play takes another route, along the streets', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('lamplight, standing and closeness give you away; shadows, crawling, doorways and walls hide you', async ({ page }) => {
+test('lamplight, standing and closeness give you away; shadows, crouching, doorways and walls hide you', async ({ page }) => {
   const errors = await open(page);
   const r = await page.evaluate(async () => {
     const R = await import('/src/tail/rules.js');
@@ -83,11 +83,11 @@ test('lamplight, standing and closeness give you away; shadows, crawling, doorwa
     }
     const ex = (x, z, stance, vv = v) => R.exposure(vv, { x, z, stance }, tune, {});
     out.litL = R.lightAt(...lit); out.darkL = R.lightAt(...dark);
-    out.litWalk = ex(...lit, 'walk').seen; out.darkWalk = ex(...dark, 'walk').seen; out.darkCrawl = ex(...dark, 'crawl').seen;
+    out.litWalk = ex(...lit, 'walk').seen; out.darkWalk = ex(...dark, 'walk').seen; out.darkCrouch = ex(...dark, 'crouch').seen;
     out.litWall = ex(...lit, 'wall').seen; out.hidden = ex(...lit, 'hidden').seen;
     out.backTurned = ex(...lit, 'walk', { ...v, state: 'walk', turnK: 0, face: 0 }).seen;
     out.tooClose = ex(2, 36.5, 'walk', { ...v, state: 'walk', turnK: 0, face: 0 }).close;
-    out.closeCrawl = ex(2, 36.5, 'crawl', { ...v, state: 'walk', turnK: 0, face: 0 }).close;
+    out.closeCrouch = ex(2, 36.5, 'crouch', { ...v, state: 'walk', turnK: 0, face: 0 }).close;
     out.running = ex(2, 30, 'run', { ...v, state: 'walk', turnK: 0, face: 0 }).close;
     out.corner = R.sightClear(2, 40, 40, 6); // Via del Castello is round the corner from him
     // Heat: rises while seen, cools when not.
@@ -101,12 +101,12 @@ test('lamplight, standing and closeness give you away; shadows, crawling, doorwa
   expect(r.darkL, 'and part of it is in shadow').toBeLessThan(0.3);
   expect(r.litWalk, 'standing in lamplight in his view').toBeGreaterThan(0.4);
   expect(r.darkWalk, 'shadow hides you better').toBeLessThan(r.litWalk * 0.75);
-  expect(r.darkCrawl, 'crawling in shadow hides you best').toBeLessThan(r.darkWalk * 0.5);
+  expect(r.darkCrouch, 'crouching in shadow hides you best').toBeLessThan(r.darkWalk * 0.5);
   expect(r.litWall, 'flat against the wall').toBeLessThan(r.litWalk * 0.5);
   expect(r.hidden, 'in a doorway or behind a cart').toBe(0);
   expect(r.backTurned, 'his back turned: he does not see you').toBe(0);
   expect(r.tooClose, 'tailing too close gets noticed').toBeGreaterThan(0);
-  expect(r.closeCrawl, 'unless you crawl').toBe(0);
+  expect(r.closeCrouch, 'unless you crouch').toBe(0);
   expect(r.running, 'running footsteps carry').toBeGreaterThan(0);
   expect(r.corner, 'corners block his view').toBe(false);
   expect(r.heat1s, 'a second in plain lamplight is a lot of Heat').toBeGreaterThan(25);
@@ -117,14 +117,14 @@ test('lamplight, standing and closeness give you away; shadows, crawling, doorwa
   expect(errors).toEqual([]);
 });
 
-test('Hide, Crawl and the keys; full Heat makes him bolt, a missed sprint fails; pause map; back to the title', async ({ page }) => {
+test('Hide, Crouch and the keys; full Heat makes him bolt, a missed sprint fails; pause map; back to the title', async ({ page }) => {
   const errors = await open(page);
   await page.evaluate(() => { const A = window.__agent; A.act('chase'); A.tail.action('go'); A.paused = true; });
-  // Crawl by button and by key.
-  await page.click('#tCrawl');
-  expect(await page.evaluate(() => window.__agent.tail.p.crawl)).toBe(true);
+  // Crouch by button and by key.
+  await page.click('#tCrouch');
+  expect(await page.evaluate(() => window.__agent.tail.p.crouch)).toBe(true);
   await page.keyboard.press('c');
-  expect(await page.evaluate(() => window.__agent.tail.p.crawl)).toBe(false);
+  expect(await page.evaluate(() => window.__agent.tail.p.crouch)).toBe(false);
   const r = await page.evaluate(() => {
     const A = window.__agent, T = A.tail, out = {};
     // Next to a doorway: Hide slips into it; Hide again steps out.

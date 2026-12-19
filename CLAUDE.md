@@ -22,7 +22,7 @@ folder and point the import map at it. No bundler.
 | `src/world/buildings.js` | The ordinary city: palazzi filling every 16 m cell that is not a street or landmark, merged into a few meshes |
 | `src/world/landmarks.js` | Duomo, campanile, Baptistery, Palazzo Vecchio, Loggia, Neptune, the Arno and Ponte Vecchio, the hills |
 | `src/world/merge.js` | `mergeByMaterial`: bakes static meshes into one mesh per material (keeps draw calls low) |
-| `src/people/figure.js` | People as one vertex-coloured mesh per walking pose, limbs on joints, painted faces from one atlas; looks (`randomLook`), `makeFigure`, `setPose` |
+| `src/people/figure.js` | People as one vertex-coloured mesh per walking pose, limbs on joints, painted faces from one atlas; looks (`randomLook`), `makeFigure`, `setPose`, the crouched walk (`crouchFrames`: two-joint legs, forward lean, head up) |
 | `src/people/portrait.js` | Painted noir portraits drawn as SVG: the face shapes (`FACES`), a look's portrait (`lookPortrait`), the handler, the atlas faces |
 | `src/people/crowd.js` | The strolling crowd |
 | `src/agent.js` | The player's agent: tap-to-walk paths, keyboard walking, the placeholder look |
@@ -41,9 +41,12 @@ folder and point the import map at it. No bundler.
 | `src/chase/cars.js` | The chase cars (original designs): the red two-door with brake lights, the black off-roader, oncoming traffic; each merged to one mesh per material |
 | `src/chase/drive.js` | Chase rules, no 3D or page code: the red car's steering, brake, crashes and air time, the off-roader's driving, oncoming traffic, the In Sight meter |
 | `src/chase/chase.js` | The chase on screen: its own scene and camera, stages, the handler call and cards, the 3-2-1 count, HUD (speedometer, Brake, gap tag, In Sight), the route map when paused, touch and keys |
-| `src/heli/flight.js` | The bonus night flight's rules, no 3D or page code: the loop over Florence (`makeRoute`, `sampleRoute`), the landmarks you can fly into (`OBSTACLES`, `inside`), your helicopter (steering, Climb, crashes), his helicopter (weave, climbing over the dome), line of sight |
+| `src/heli/flight.js` | The bonus night flight's rules, no 3D or page code: the loop over Florence (`makeRoute`, `sampleRoute`), the landmarks you can fly into (`OBSTACLES`, `gapTo`, `inside`), your helicopter (steering, Climb and Descend, holding height, crashes), his helicopter (weave, his height `profile`, climbing over the dome), line of sight |
 | `src/heli/craft.js` | The two helicopters (original designs): body merged per material, spinning rotors, blinking tail light |
-| `src/heli/heli.js` | The night flight on screen: turns the main scene to night (lit windows, street glow, floodlights, searchlight) and back, its camera, the chase HUD with Climb and an altimeter, cards, the route map when paused, touch and keys, `?variant=heli-calm` / `heli-fast` |
+| `src/heli/heli.js` | The night flight on screen: turns the main scene to night (lit windows, street glow, floodlights, searchlight) and back, its camera, the chase HUD with Climb, Descend (bottom left) and an altimeter, the height window that hides him, cards, the route map when paused, touch and keys, `?variant=heli-calm` / `heli-fast` / `alt-gentle` / `alt-steep` |
+| `src/tail/rules.js` | The Night Tail's rules, no 3D or page code: a small San Gimignano (`NODES`, `STREETS`, piazzas, towers), its 1 m grid, `findPath`, lamps and `lightAt`, hiding places (`SPOTS`), the random route (`makeRoute`), the courier's walk and look-backs, `exposure`, Heat, the In Sight meter, `?variant=tail-easy` / `tail-hard` |
+| `src/tail/town.js` | The Night Tail's town in 3D: houses and towers from the grid with lamp light baked into vertex colours, doorways, carts, the well, the gates, lanterns, lit windows, night sky |
+| `src/tail/tail.js` | The Night Tail on screen: its scene and camera, you (walk, run, Crouch with the crouched-walk poses, Hide) and him, the HUD (In Sight, Heat, stance, his tag, warnings), cards, the pause map, taps, drags and keys |
 
 Performance on phones comes first: merge static geometry (`mergeByMaterial` or the builders in
 `buildings.js`), share materials, avoid per-frame allocations, and keep within the rendering budget
@@ -94,9 +97,10 @@ checked by `tests/phone-checks.spec.js` (250 draw calls, 400k triangles, 4 ms of
 `game.js` exposes `window.__agent` for tests: `state` (`state` title/playing, `paused`, `map`, `area`, `clock`),
 `stats` (`frames`, `calls` and `triangles` of the last render, `textures` (GPU textures, chase only), `people`, `buildings`, `lastWalkFound`),
 `agent` (`x`, `z`, `heading`, `path`, `walking`, `walked`), `crowd` (each `mesh`), `cam` (`yaw`, `pitch`),
-`caseId` (the chosen case; the case view is built when the title closes), `act(action, ...)` (`pick` case-id or `heli` (the title's case picker), `chase` (Begin: the opening car chase, or the night flight when `heli` is picked), `heli` (the bonus night flight), `start` (Florence), `walkTo` x z run, `jump` place-id, `map`, `pause`, `sound` (flip mute), `phone`, `notebook`, `close`, `briefed` (case file taken: the handler's lead), `interact` kind id, `accuse` suspect-id, `dot` 0-8, `answer` value, `guess` word and `ring` friend-id (seal cases: phone a friend about the open seal), `again`, `feedback`, `turn` radians),
+`caseId` (the chosen case; the case view is built when the title closes), `act(action, ...)` (`pick` case-id or `heli` (the title's case picker), `chase` (Begin: the opening car chase, or the night flight when `heli` is picked), `heli` (the bonus night flight), `tail` (the Night Tail), `start` (Florence), `walkTo` x z run, `jump` place-id, `map`, `pause`, `sound` (flip mute), `phone`, `notebook`, `close`, `briefed` (case file taken: the handler's lead), `interact` kind id, `accuse` suspect-id, `dot` 0-8, `answer` value, `guess` word and `ring` friend-id (seal cases: phone a friend about the open seal), `again`, `feedback`, `turn` radians),
 `chase` (once begun: `status` card/count/driving/lost/done, `stage`, `seed` (this run's road), `streak` (seconds in sight in a row), `wheel` (steering indicator, -1 to 1), `fiat` (the red car's mesh), `player` and `suv` (`s` metres along the road, `d`, `v`, `air`), `gap`, `sight`, `traffic`, `input.keys` left/right/brake, `action('stage'|'go'|'drive'|'next'|'retry'|'skip')`),
-`heli` (once begun: `status` card/count/flying/lost/done, `player` and `villain` (`s`, `d`, `y`, `v`, `crashes`), `gap`, `sight`, `streak`, `warn` (the landmark ahead), `route`, `tune`, `input.keys` left/right/climb, `me`/`him` (meshes), `action('go'|'fly'|'retry'|'quit')`),
+`heli` (once begun: `status` card/count/flying/lost/done, `player` and `villain` (`s`, `d`, `y`, `v`, `crashes`), `gap`, `sight`, `streak`, `warn` (the landmark ahead), `lift` (1 climbing, -1 descending), `above` (1/-1 when he is well above/below you), `tooFar` (outside `tune.window`, so hidden), `route`, `tune`, `input.keys` left/right/climb/down, `me`/`him` (meshes), `action('go'|'fly'|'retry'|'quit')`),
+`tail` (once begun: `status` card/tailing/won/lost, `why`, `p` (you: `x`, `z`, `stance` walk/run/crouch/wall/hidden, `crouch`), `villain` (`s`, `x`, `z`, `state` walk/cue/look/bolt/door/gone), `heat`, `sight`, `sprint`, `ex` (what he sees), `route`, `stats`, `tune`, `walkTo` x z run, `crouch()`, `hide()`, `halt()`, `nearSpot()`, `action('go'|'retry'|'quit'|'crouch'|'hide')`),
 `audio` (`muted`, `ctx`, `level()` (how loud the mix is now), `out()` (the final mix), `stats`: `state`, `nodes`, `peak`, `engineHz`, `rpm`, `gear`, `squeal`, `bed`, `bedLevel`, `played` counts), `case` (the running case: `suspects`, `thief`, `notes`, `heat`, `status`), `caseView` (its `targets`, `leads()`; Case 02: `finds` with `targets`, `album`, `order`, `out`, and `album()`), `navaids` (`leads`: each open lead's `id`, `d` metres, `ahead`),
 `step(dt)` (advance the simulation; does nothing while paused, on the title or with the Map open), `render()`,
 `paused` (set true to stop the real-time loop and drive frames from the test), `setPaused(bool)` (player pause),
@@ -133,5 +137,5 @@ Keep it small, `tests/requirements.spec.js` checks it in CI:
 - `npm run serve` serves the game at http://127.0.0.1:8080/
 - `npm run lint`, `npm test`, `npm run check`
 - `npm run playtest` (`-- --seeds 5`, `--modes chase`): the AI playtester in `tests/playtest/` plays every mode as
-  three personas and writes `playtest/playtest-report.json` and `.md` with the pacing targets (R23). Report only;
+  three personas (the night flight too: `--modes heli`) and writes `playtest/playtest-report.json` and `.md` with the pacing targets (R23). Report only;
   `.github/workflows/playtest.yml` runs it on PRs that touch `src/` or `game.js` (artifact `playtest`)

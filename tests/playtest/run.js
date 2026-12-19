@@ -1,4 +1,4 @@
-// The AI playtester: plays the dossier case, Case 02, the car chase and the Night Tail as three personas (novice,
+// The AI playtester: plays the dossier case, Case 02, the car chase, the night flight and the Night Tail as three personas (novice,
 // efficient, careless) over many seeds through window.__agent, and writes a report.
 //   npm run playtest                 20 seeds per persona and mode
 //   npm run playtest -- --seeds 5    fewer seeds; --modes chase,dossier picks modes; --variant speed2.5 plays a ?variant=
@@ -15,13 +15,13 @@ const ROOT = path.resolve(__dirname, '../..');
 const OUT = path.join(ROOT, 'playtest');
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const SEEDS = Number(arg('seeds', process.env.PLAYTEST_SEEDS || 20));
-const MODES = arg('modes', 'dossier,compass,chase,tail').split(',');
+const MODES = arg('modes', 'dossier,compass,chase,heli,tail').split(',');
 const PERSONAS = ['novice', 'efficient', 'careless'];
 const WORKERS = Number(arg('workers', process.env.PLAYTEST_WORKERS || 3));
 const PORT = Number(arg('port', 4180));
 const VARIANT = arg('variant', ''); // --variant speed2.5: play a ?variant= build
 const q = VARIANT ? `&variant=${VARIANT}` : '';
-const URL = { dossier: `/index.html?case=dossier${q}`, compass: `/index.html?case=compass${q}`, chase: `/index.html?${q.slice(1)}`, tail: `/index.html?case=tail${q}` };
+const URL = { dossier: `/index.html?case=dossier${q}`, compass: `/index.html?case=compass${q}`, chase: `/index.html?${q.slice(1)}`, heli: `/index.html?case=heli${q}`, tail: `/index.html?case=tail${q}` };
 
 async function openMode(browser, mode) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -33,7 +33,7 @@ async function openMode(browser, mode) {
   await page.evaluate(async (mode) => {
     const A = window.__agent; A.paused = true;
     window.__play = await import('/tests/playtest/drivers.js');
-    if (mode === 'chase' || mode === 'tail') { A.act('chase'); } else A.act('start');
+    if (['chase', 'heli', 'tail'].includes(mode)) { A.act('chase'); } else A.act('start');
   }, mode);
   return { page, errors };
 }
