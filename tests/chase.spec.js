@@ -2,7 +2,7 @@
 // run, a simple autopilot wins the drive of about 45 s with the off-roader always ahead (30 s in sight in a
 // row, catching up behind him, or reaching the end), both cars get air time over the crests, braking
 // slows the car and lights the brake lamps, losing sight of him ends the stage with a retry, oncoming
-// traffic passes in the other lane, Skip goes to Florence, and every chase view stays in the phone budget.
+// traffic passes in the other lane on the road surface (never bouncing up and down), Skip goes to Florence, and every chase view stays in the phone budget.
 const { test, expect, devices } = require('@playwright/test');
 
 async function open(page) {
@@ -30,9 +30,10 @@ test('Begin starts the chase and the autopilot wins the 45-second drive with him
   const errors = await open(page);
   const r = await page.evaluate((src) => {
     const A = window.__agent, C = A.chase, drive = eval(src);
-    let minGap = 1e9, maxAir = 0, maxKmh = 0, passed = 0;
-    drive(A, 2600, () => { minGap = Math.min(minGap, C.gap); maxAir = Math.max(maxAir, C.player.air); maxKmh = Math.max(maxKmh, C.player.v * 3.6); for (const t of C.traffic) if (t.s < C.player.s && t.s > C.player.s - 2) passed++; });
-    return { state: A.state.state, status: C.status, t: C.total, end: C.road.end, minGap, maxAir, maxKmh, passed, card: document.getElementById('chaseBody').textContent };
+    let minGap = 1e9, maxAir = 0, maxKmh = 0, passed = 0, trafficLift = 0, trafficAir = 0;
+    const roadY = (s) => { const f = Math.max(0, Math.min(C.road.n - 1.001, s / 2)), i = Math.floor(f); return C.road.y[i] + (C.road.y[i + 1] - C.road.y[i]) * (f - i); };
+    drive(A, 2600, () => { for (const t of C.traffic) { trafficLift = Math.max(trafficLift, Math.abs(t.y - roadY(t.s))); trafficAir = Math.max(trafficAir, t.air); } minGap = Math.min(minGap, C.gap); maxAir = Math.max(maxAir, C.player.air); maxKmh = Math.max(maxKmh, C.player.v * 3.6); for (const t of C.traffic) if (t.s < C.player.s && t.s > C.player.s - 2) passed++; });
+    return { state: A.state.state, status: C.status, t: C.total, end: C.road.end, minGap, maxAir, maxKmh, passed, trafficLift, trafficAir, card: document.getElementById('chaseBody').textContent };
   }, DRIVE);
   expect(r.state).toBe('chase');
   expect(r.end, 'a road of 1.5 km, about 45 s').toBe(1500);
@@ -46,6 +47,8 @@ test('Begin starts the chase and the autopilot wins the 45-second drive with him
   expect(r.maxKmh, 'tops out near 140 km/h').toBeGreaterThan(130);
   expect(r.maxKmh).toBeLessThan(150);
   expect(r.passed, 'oncoming traffic went by').toBeGreaterThan(0);
+  expect(r.trafficAir, 'oncoming cars never leave the road (no bouncing up and down)').toBe(0);
+  expect(r.trafficLift, 'oncoming cars sit on the road surface').toBeLessThan(0.01);
   expect(errors).toEqual([]);
 });
 
