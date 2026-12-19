@@ -148,7 +148,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
     $('locName').textContent = 'Over Maui'; $('locSub').textContent = 'Drop run'; $('cSightL').textContent = 'DROP ZONE'; $('cSightN').textContent = '';
     card(`<div class="gadget"><p class="kicker">Mission · Maui Drop · Handler</p><p class="msg">Golden hour over Maui's east coast, the sun going down behind the volcano. A friend of ours is idling a white speedboat along the shore below. She can't come into the harbour, so you're coming to her.</p>
       <p class="msg">Fly the transport over the gold ring, run off the ramp, and <b>open your canopy inside the window</b>. Not early, not late.</p>
-      <p class="small">Hold the left or right side of the screen to bank (or ← → / A D). Hold Climb (↑ or W) or Descend (↓ or S): the green light only comes on between ${JUMP.low.toLocaleString('en-US')} and ${JUMP.high.toLocaleString('en-US')} m. Jump (Enter or Space) over the zone. In freefall, steer the same way and hold Dive (Space or ↓) to fall and move faster; Pull (Enter or ↑) when the altimeter turns green.</p>
+      <p class="small">Hold the left or right side of the screen to bank (or ← → / A D). Hold Climb (↑ or W) or Descend (↓ or S): the green light only comes on between ${JUMP.low.toLocaleString('en-US')} and ${JUMP.high.toLocaleString('en-US')} m. Jump (Enter or Space) over the zone. In freefall, steer the same way and hold Dive (Space or ↓) to fall and move faster; Pull (Enter or ↑) when the altimeter turns green. Under the canopy, steer onto her deck and hold Brake to come down steeper.</p>
       <button type="button" data-maui="go">Take the controls</button>${QUIT}</div>`);
   };
   c.action = (a) => {
