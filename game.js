@@ -17,6 +17,7 @@ import { makeSealView } from './src/case/sealview.js';
 import { makeNavaids } from './src/navaids.js';
 import { makeChase } from './src/chase/chase.js';
 import { makeHeli } from './src/heli/heli.js';
+import { makeMaui } from './src/maui/maui.js';
 import { makeSessionLog, feedbackUrl } from './src/sessionlog.js';
 import { makeAudio } from './src/audio.js';
 
@@ -39,18 +40,19 @@ if (SPEED_VARIANTS[params.get('variant')]) agent.speedScale = SPEED_VARIANTS[par
 // the player leaves the title, so the pick never needs undoing.
 let def = pickCase(params.get('case')), caseView = null, navaids = null;
 let pending = null; // a case person or thing the agent is walking up to
-let bonus = null; // 'heli' when the title's picker chose the bonus night flight instead of a case
+let bonus = null; // 'heli' or 'maui' when the title's picker chose the night flight or the Maui mission instead of a case
+const MISSIONS = { heli: 'Take off', maui: 'Start the drop' };
 function pickTitleCase(id) {
   if (caseView) return false;
-  bonus = id === 'heli' ? 'heli' : null;
+  bonus = MISSIONS[id] ? id : null;
   if (!bonus) def = pickCase(id);
   const on = bonus || def.id;
   for (const b of document.querySelectorAll('#cases button')) b.setAttribute('aria-pressed', String(b.dataset.place === on));
-  document.getElementById('begin').textContent = bonus ? 'Take off' : 'Begin';
-  document.getElementById('start').hidden = !!bonus; // the night flight has no case to skip to
+  document.getElementById('begin').textContent = bonus ? MISSIONS[bonus] : 'Begin';
+  document.getElementById('start').hidden = !!bonus; // the missions have no case to skip to
   return on;
 }
-pickTitleCase(params.get('case') === 'heli' ? 'heli' : def.id);
+pickTitleCase(MISSIONS[params.get('case')] ? params.get('case') : def.id);
 function openCase() {
   if (caseView) return;
   caseView = def.kind === 'seals' ? makeSealView({ scene, def, agent }) : makeCaseView({ scene, crowd, def });
@@ -78,11 +80,13 @@ const audio = makeAudio();
 let lastHeat = 0; // a rise in Heat plays the sting
 let chase = null; // the opening car chase, built the first time it starts
 let heli = null; // the bonus night helicopter chase, built the first time it starts
+let maui = null; // the Maui mission, built the first time it starts
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); fitCamera(camera, w, h);
   if (chase) chase.resize(w, h);
   if (heli) heli.resize(w, h);
+  if (maui) maui.resize(w, h);
 }
 addEventListener('resize', resize); resize();
 
@@ -110,7 +114,7 @@ function act(action, a, b, c) {
   switch (action) {
     case 'chase': {
       if (state.state !== 'title') return false;
-      if (bonus === 'heli') return act('heli');
+      if (bonus) return act(bonus);
       openCase();
       if (!chase) { chase = makeChase({ renderer, toast, onDone: () => { state.state = 'title'; act('start'); } }); chase.resize(innerWidth, innerHeight); }
       state.state = 'chase'; show('title', false); chase.start(); return true;
@@ -119,6 +123,11 @@ function act(action, a, b, c) {
       if (state.state !== 'title') return false;
       if (!heli) { heli = makeHeli({ renderer, scene, sky, sun, hemi, toast, variant: params.get('variant'), onDone: () => { if (state.paused) act('pause'); state.state = 'title'; show('title', true); } }); heli.resize(innerWidth, innerHeight); }
       state.state = 'heli'; show('title', false); heli.start(); return true;
+    }
+    case 'maui': { // the Maui mission; it ends back on the title
+      if (state.state !== 'title') return false;
+      if (!maui) { maui = makeMaui({ renderer, toast, variant: params.get('variant'), onDone: () => { if (state.paused) act('pause'); state.state = 'title'; show('title', true); } }); maui.resize(innerWidth, innerHeight); }
+      state.state = 'maui'; show('title', false); maui.start(); return true;
     }
     case 'start': if (state.state === 'title' && !bonus) { openCase(); state.state = 'playing'; show('title', false); toCaseStart(); caseView.caseFile(); } return true;
     case 'pick': return state.state === 'title' && pickTitleCase(a); // the title's case picker
@@ -138,7 +147,7 @@ function act(action, a, b, c) {
     }
     case 'map': if (state.state !== 'playing') return false; state.map = !state.map; show('map', state.map); if (state.map) navaids.drawBig(); return state.map;
     case 'pause': {
-      if (state.state !== 'playing' && state.state !== 'chase' && state.state !== 'heli') return false;
+      if (!['playing', 'chase', 'heli', 'maui'].includes(state.state)) return false;
       state.paused = a === 'auto' ? true : !state.paused;
       show('paused', state.paused);
       if (chase) chase.pauseMap(state.state === 'chase' && state.paused);
@@ -203,6 +212,7 @@ function advance(dt) {
   if (state.state === 'chase') { if (!state.paused) chase.step(dt, innerWidth, innerHeight); audio.chase(chase); return; }
   audio.chase(null);
   if (state.state === 'heli') { if (!state.paused) heli.step(dt, innerWidth, innerHeight); return; }
+  if (state.state === 'maui') { if (!state.paused) maui.step(dt, innerWidth, innerHeight); return; }
   if (state.state !== 'playing' || state.paused || state.map || caseView.sheetOpen()) { updateCamera(camera, agent, dt, state.clock); return; }
   state.clock += dt;
   const k = readKeys();
@@ -231,7 +241,7 @@ function advance(dt) {
 
 function render() {
   if (state.state === 'chase') { chase.render(); stats.frames++; stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; stats.textures = renderer.info.memory.textures; return; }
-  if (state.state === 'heli') { heli.render(); stats.frames++; stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; return; }
+  if (state.state === 'heli' || state.state === 'maui') { (state.state === 'heli' ? heli : maui).render(); stats.frames++; stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; return; }
   followSun(agent.x, agent.z);
   sky.position.copy(camera.position); // the sky always surrounds the camera
   renderer.render(scene, camera);
@@ -259,7 +269,7 @@ requestAnimationFrame(frame);
 // Test hook (see CLAUDE.md). Keep it working when refactoring; add to it for new features.
 window.__agent = {
   state, stats, agent, crowd, act, step, render, cam, PLACES,
-  get case() { return caseView?.c; }, get caseView() { return caseView; }, get navaids() { return navaids; }, get caseId() { return def.id; }, audio, get chase() { return chase; }, get heli() { return heli; },
+  get case() { return caseView?.c; }, get caseView() { return caseView; }, get navaids() { return navaids; }, get caseId() { return def.id; }, audio, get chase() { return chase; }, get heli() { return heli; }, get maui() { return maui; },
   get paused() { return loop.paused; }, set paused(v) { loop.paused = v; last = performance.now(); },
   setPaused(v) { if (!!v !== state.paused) act('pause'); },
   sessionLog, walkable, findPath, areaAt, version: VERSION, faces: FACE_ATLAS,
