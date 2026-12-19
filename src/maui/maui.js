@@ -3,7 +3,8 @@
 // down the cargo hold and off the ramp; then freefall: steer, hold Dive to fall and move faster, and
 // press Pull inside the green band of the altimeter. Too early or too late is a short fail card and
 // a retry of the freefall alone. Under the canopy, steer and hold Brake onto the contact's
-// speedboat deck; a splash anywhere else retries the canopy. Then she hands over the wheel: run the
+// speedboat deck (she holds about 700 m down-coast in freefall and trails orange smoke; coaching lines say
+// which way to turn, when you're high or low and when to brake); a splash anywhere else retries the canopy. Then she hands over the wheel: run the
 // boat up the coast to the dock before the clock runs out (a late run, or a third hit on the rocks or the pier, retries just the boat).
 import * as THREE from 'three';
 import { makeFigure, setPose } from '../people/figure.js';
@@ -11,7 +12,7 @@ import { buildIsland, SUN } from './island.js';
 import { makePlane, makeHold, makeDiver, makeBoat, makeCanopy } from './craft.js';
 import { newCanopy, glide, CANOPY, CANOPY_VARIANTS } from './canopy.js';
 import { newRun, sail, toDock, dockEnd, ROCKS, RUN, RUN_VARIANTS } from './boat.js';
-import { newPlane, flyPlane, zoneBearing, newDiver, fall, pull, band, boatAt, jumpHeight, height, coastX, DZ, JUMP, TUNE, DROP_VARIANTS, KMH } from './drop.js';
+import { newPlane, flyPlane, zoneBearing, newDiver, fall, pull, band, boatAt, boatLead, jumpHeight, height, coastX, DZ, JUMP, TUNE, DROP_VARIANTS, KMH } from './drop.js';
 
 const $ = (id) => document.getElementById(id);
 const v3 = new THREE.Vector3(), look = new THREE.Vector3(), aim = new THREE.Vector3();
@@ -34,6 +35,24 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   helm.position.set(0, 1.1, 0.9); friend.position.set(0, 1.1, 0.3); boat.add(helm, friend); helm.visible = false; chute.rotation.order = 'YXZ'; chute.visible = false;
   diver.rotation.order = 'YXZ';
   scene.add(plane, rig, diver, boat, chute);
+  // Orange smoke trailing from her deck, so you can find her from the sky: a few soft puffs that
+  // rise, swell and drift astern, on one shared material.
+  const puffTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,140,40,1)'); gr.addColorStop(0.5, 'rgba(255,120,40,0.6)'); gr.addColorStop(1, 'rgba(255,110,40,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const puffMat = new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0.85, fog: false });
+  const smoke = new THREE.Group(), PUFFS = 9;
+  for (let i = 0; i < PUFFS; i++) smoke.add(new THREE.Sprite(puffMat));
+  smoke.visible = false; scene.add(smoke);
+  function placeSmoke(x, z) {
+    smoke.position.set(x, 0, z);
+    for (let i = 0; i < PUFFS; i++) {
+      const a = (c.clock * 0.25 + i / PUFFS) % 1, p = smoke.children[i];
+      p.position.set(Math.sin(i * 2.4) * 2 * a, 2 + a * 70, 6 + a * 45); p.scale.setScalar(5 + a * 30);
+    }
+  }
 
   const c = { status: 'off', stage: 'plane', plane: null, diver: null, boat: {}, jump: null, clock: 0, total: 0, scene: 0, steer: 0, wheel: 0, dive: false, tune, variant: variant || 'normal', fails: 0 };
   const input = { left: 0, right: 0, keys: { left: false, right: false, dive: false, climb: false, down: false }, diveBtn: false, downBtn: false };
@@ -41,23 +60,25 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   function placePlane() {
     const p = c.plane; plane.position.set(p.x, p.y, p.z); plane.rotation.set(0, -p.heading, -p.bank);
   }
-  function loadPlane() { zone.visible = true; chute.visible = false; helm.visible = false; friend.position.set(0, 1.1, 0.3); $('chase').classList.remove('cut'); $('locName').textContent = 'Over Maui'; c.plane = newPlane(); c.stage = 'plane'; plane.visible = true; diver.visible = false; rig.visible = false; placePlane(); fitCam(true); }
+  function loadPlane() { zone.visible = true; smoke.visible = false; chute.visible = false; helm.visible = false; friend.position.set(0, 1.1, 0.3); $('chase').classList.remove('cut'); $('locName').textContent = 'Over Maui'; c.plane = newPlane(); c.stage = 'plane'; plane.visible = true; diver.visible = false; rig.visible = false; placePlane(); fitCam(true); }
   function loadFall() {
-    zone.visible = false; $('chase').classList.remove('cut'); $('locName').textContent = 'Above Maui';
+    zone.visible = false; smoke.visible = true; $('chase').classList.remove('cut'); $('locName').textContent = 'Above Maui';
     c.diver = newDiver(c.jump); c.stage = 'fall'; c.fallT = 0; diver.visible = true; rig.visible = false; chute.visible = false;
     c.plane = { ...c.jump }; plane.visible = true; placeFall(); fitCam(true);
   }
   function placeFall() {
     const k = c.diver; diver.position.set(k.x, k.y, k.z);
     diver.rotation.set(k.dive ? -0.5 : 0, -k.heading, -c.wheel * 0.35);
-    boatAt(c.fallT, c.boat); boat.position.set(c.boat.x, 0, c.boat.z); boat.rotation.y = 0;
+    c.boatZ0 = boatLead(k.x, k.z, k.y, c.fallT, ctune.sink, ctune.fwd); // she holds about 700 m down-coast of you until the canopy opens
+    boatAt(c.fallT, c.boat, c.boatZ0); boat.position.set(c.boat.x, 0, c.boat.z); boat.rotation.y = 0; placeSmoke(c.boat.x, c.boat.z);
   }
 
   function loadCanopy() {
-    c.canopy = newCanopy(c.open, c.open.t); c.stage = 'canopy'; diver.visible = false; plane.visible = false; chute.visible = true;
+    smoke.visible = true; c.canopyAt = c.clock; c.canopy = newCanopy(c.open, c.open.t, c.open.z0); c.stage = 'canopy'; diver.visible = false; plane.visible = false; chute.visible = true;
     $('locName').textContent = 'Maui coast'; placeCanopy(); fitCam(true);
   }
   function loadBoat() {
+    smoke.visible = false;
     c.run = newRun(c.boat.x, c.boat.z, c.canopy.t, rtune); c.stage = 'boat'; chute.visible = false; helm.visible = true; friend.position.set(0.7, 1.1, 2.6);
     $('locName').textContent = 'Remote dock'; placeBoat(); fitCam(true);
   }
@@ -67,7 +88,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   }
   function placeCanopy() {
     const k = c.canopy; chute.position.set(k.x, k.y + 1.7, k.z); chute.rotation.set(k.brake ? 0.15 : -0.1, -k.heading, -k.turnRate * 0.5);
-    setPose(hanger, 0.25); boat.position.set(c.boat.x, 0, c.boat.z);
+    setPose(hanger, 0.25); boat.position.set(c.boat.x, 0, c.boat.z); placeSmoke(c.boat.x, c.boat.z);
   }
   function fitCam(snap) {
     let target;
@@ -99,7 +120,7 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
     const t = $('cTag'); v3.set(x, y, z).project(camera);
     const on = v3.z < 1 && Math.abs(v3.x) < 0.95 && v3.y < 0.95 && v3.y > -0.9;
     t.textContent = `${on ? '' : v3.z >= 1 || v3.y <= -0.9 ? '▼ ' : v3.y >= 0.95 ? '▲ ' : v3.x < 0 ? '◀ ' : '▶ '}${text}`;
-    const px = (v3.x + 1) / 2 * w, sx = Math.max(44, Math.min(w - 44, v3.z >= 1 ? w - px : px)), sy = Math.max(180, Math.min(h * (on ? 0.86 : 0.7), (1 - v3.y) / 2 * h));
+    const half = Math.max(44, t.offsetWidth / 2 + 8), px = (v3.x + 1) / 2 * w, sx = Math.max(half, Math.min(w - half, v3.z >= 1 ? w - px : px)), sy = Math.max(180, Math.min(h * (on ? 0.86 : 0.7), (1 - v3.y) / 2 * h));
     t.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
     t.classList.toggle('edge', !on);
   }
@@ -143,9 +164,8 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       $('locSub').textContent = 'Canopy · land on the deck';
       $('cAlt').textContent = `ALT ${Math.round(k.y)} m · sinking ${Math.round(k.sink)} m/s`;
       $('cBrake').classList.toggle('on', k.brake);
-      tag(w, h, c.boat.x, 4, c.boat.z, km(d));
-      const secs = k.y / Math.max(1, k.sink), reach = secs * k.fwd;
-      pill(d < 40 && k.y < 30 ? 'go' : 'air', d < 40 && k.y < 30 ? '▼ Brake just before the deck' : d > reach + 20 ? 'Too far: turn for the boat' : k.y < 120 && d > 60 ? 'Line up on the boat' : '');
+      tag(w, h, c.boat.x, 4, c.boat.z, `Boat ${km(d)}`);
+      const [cls, line] = coach(k, d); c.coach = line; pill(cls, line);
       return;
     }
     const k = c.diver, d = Math.hypot(c.boat.x - k.x, c.boat.z - k.z), where = band(k, tune);
@@ -160,6 +180,22 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
     $('cDown').classList.toggle('ready', where === 'pull');
     tag(w, h, c.boat.x, 8, c.boat.z, `Boat ${km(d)}`);
     pill(where === 'pull' ? 'go' : 'air', where === 'pull' ? 'PULL NOW' : where === 'ready' ? 'Get ready to pull' : '');
+  }
+
+  // Under the canopy: one line on how to reach her deck. Aim where she will be when you get down
+  // to deck height; say which way to turn, whether you are high or low, and when to brake.
+  const ahead = {};
+  function coach(k, d) {
+    if (c.clock - c.canopyAt < 3) return ['go', 'Canopy open · steer for the orange smoke'];
+    if (d < 45 && k.y < 25) return ['go', '▼ Brake now'];
+    const secs = Math.max(0, k.y - ctune.deckY) / Math.max(1, k.sink), b = boatAt(k.t + secs, ahead, k.z0);
+    const dx = b.x - k.x, dz = b.z - k.z, dp = Math.hypot(dx, dz), reach = secs * k.fwd;
+    let a = Math.atan2(dx, -dz) - k.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+    if (dp > 30 && Math.abs(a) > 0.35) return ['air', a < 0 ? '◀ Turn left for the smoke' : 'Turn right ▶ for the smoke'];
+    if (reach < dp - 30) return ['red', 'Too low: straight for her, no turns'];
+    if (reach > dp + 150 && k.y > 60) return ['air', 'Too high: S-turn or hold Brake'];
+    if (d < 160) return ['air', 'Line up on her stern · hold your course'];
+    return ['', 'On course for the boat'];
   }
 
   // A rock within 2.5 s dead ahead.
@@ -224,8 +260,10 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
       <button type="button" data-maui="retry">Jump again (freefall only)</button>${QUIT}`);
   }
   function opened() { // the canopy stage starts where the jumper pulled
-    c.open = { x: c.diver.x, z: c.diver.z, y: c.diver.y, heading: c.diver.heading, t: c.fallT };
-    loadCanopy(); buttons(); pill('go', 'Canopy open');
+    // The canopy opens turned toward her, so the smoke is the first thing you see.
+    const heading = Math.atan2(c.boat.x - c.diver.x, -(c.boat.z - c.diver.z));
+    c.open = { x: c.diver.x, z: c.diver.z, y: c.diver.y, heading, t: c.fallT, z0: c.boatZ0 };
+    loadCanopy(); buttons();
   }
   function landed() { // on deck: she hands over the wheel
     c.status = 'card'; pill('', '');
@@ -334,6 +372,6 @@ export function makeMaui({ renderer, onDone, toast, variant }) {
   addEventListener('keyup', (e) => { for (const k of ['left', 'right', 'dive', 'climb', 'down']) if ([KEYS, { arrowup: 'climb', w: 'climb', arrowdown: 'down', s: 'down' }, { ' ': 'dive', arrowdown: 'dive', s: 'dive' }].some((m) => m[e.key.toLowerCase()] === k)) input.keys[k] = false; });
   addEventListener('blur', () => { input.keys = { left: false, right: false, dive: false, climb: false, down: false }; input.diveBtn = input.downBtn = false; pointers.clear(); zones(); });
   document.addEventListener('click', (e) => { const b = e.target.closest('button[data-maui]'); if (b) c.action(b.dataset.maui); });
-  c.input = input; c.camera = camera; c.meshes = { plane, diver, boat, hold }; c.ground = height; c.rocks = ROCKS; c.dockEnd = dockEnd(); c.coastX = coastX;
+  c.input = input; c.camera = camera; c.meshes = { plane, diver, boat, hold, smoke }; c.ground = height; c.rocks = ROCKS; c.dockEnd = dockEnd(); c.coastX = coastX;
   return c;
 }
