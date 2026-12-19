@@ -105,7 +105,7 @@ Newest at the bottom, latest 20 rows only: when a new row would make 21, move th
 | 2026-11-26 | "More frequent items to be picked up throughout the city" and "Start in Piazza Della Signoria, not Duomo". Card: "Both cases". | R29: both cases start in Signoria; three playable stall counts on dev (`?variant=items2`, `items3`, `items4`) for Hitoshi to pick by playing, issue #82, PR #83. |
 | 2026-12-16 | "Looking to add a night time helicopter chase around Florence." Cards: a standalone bonus mission from the case picker; the agent pilots the helicopter after the villain; plays like the car chase with the slider steering, dodging landmarks; "Climb" as the second button. | R30, issue #93: built in #95. Then on the screenshots: "Make the helicopters more realistic": both remodelled as light twin-engine helicopters (shaped pod and canopy, roof engines, four-blade rotor, swept fin, stabiliser with nav lights, curved skids) in #95. |
 | 2026-12-16 | "Add a story scene before the car chase showing stolen art being loaded into the G wagon." Cards: a famous Uffizi painting; watch from hiding (rooftop or alley); a pure cutscene. Mockup card: "Swap to Birth of Venus", then "Proceed with PR". | R31, issue #94: five-shot cutscene before the handler's call, PR #96. |
-| 2026-12-19 | "Make the helicopter chase slightly more challenging with altitude changes and allow descend button as well." Cards: letting go "Hold its height"; Descend in the "Bottom left corner". Difficulty as playable variants. | R30, issue #104: he climbs and dives along the loop (too far above or below hides him), Descend bottom left, `?variant=alt-gentle` / medium (default) / `alt-steep` with playtester numbers, in PR #PRNUM. |
+| 2026-12-19 | "Make the helicopter chase slightly more challenging with altitude changes and allow descend button as well." Cards: letting go "Hold its height"; Descend in the "Bottom left corner". Difficulty as playable variants. | R30, issue #104: he climbs and dives along the loop (too far above or below hides him), Descend bottom left, `?variant=alt-gentle` / medium (default) / `alt-steep` with playtester numbers, in PR #106. |
 
 ## 4. Open backlog
 
@@ -130,7 +130,7 @@ Add the `ready` label to an issue to start it.
 | #73 | Case 02: phone a friend for more detailed hints (R28) | In progress (#76) |
 | #93 | Bonus night flight: a helicopter chase over Florence at night (R30) | In progress (#95) |
 | #94 | Story scene before the car chase: stolen art loaded into the off-roader (R31) | In progress (#96) |
-| #104 | Night flight: altitude changes and a Descend button (R30) | In progress (#PRNUM) |
+| #104 | Night flight: altitude changes and a Descend button (R30) | In progress (#106) |
 
 ## 5. Ideas mentioned, not yet requested
 
