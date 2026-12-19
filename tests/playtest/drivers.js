@@ -12,18 +12,21 @@ export const PERSONAS = {
     run: false, briefing: 25, read: 7, think: 2.5, notebook: 5, question: 45, route: 'nearest',
     phoneWrong: 0.5, misAccuse: 0.25, accuseAfter: 'all', sealFirst: 0.6, sealRetry: 0.8, guessEarly: false,
     drive: { delay: 0, noise: 1, gain: 0.25, dead: 0.12, lapse: 0.3, lapseLen: 0.6, brakeOnSlide: true },
+    tail: { back: 17, react: 1.1, miss: 0.15, step: 0.5 },
   },
   // Knows the shortest route and the fewest actions: the fastest possible time.
   efficient: {
     run: true, briefing: 8, read: 2, think: 0.5, notebook: 0, question: 20, route: 'best',
     phoneWrong: 0, misAccuse: 0, accuseAfter: 'solved', sealFirst: 1, sealRetry: 1, guessEarly: true,
     drive: { delay: 0, noise: 0, gain: 0.25, dead: 0.08, lapse: 0, lapseLen: 0, brakeOnSlide: false },
+    tail: { back: 12, react: 0.25, miss: 0, step: 0.3 },
   },
   // Taps fast, skips the Notebook, accuses and guesses early.
   careless: {
     run: true, briefing: 3, read: 1, think: 0.3, notebook: 0, question: 10, route: 'nearest',
     phoneWrong: 1, misAccuse: 0, accuseAfter: 2, sealFirst: 0.45, sealRetry: 0.6, guessEarly: true, guessSloppy: 0.3,
     drive: { delay: 0.1, noise: 1, gain: 0.45, dead: 0.05, lapse: 0.4, lapseLen: 0.6, brakeOnSlide: false },
+    tail: { back: 7, react: 0.9, miss: 0.4, step: 0.3, run: true },
   },
 };
 
@@ -253,6 +256,49 @@ export function playChase(A, name, seed, maxTries = 5) {
   return finish(run, { longestOut: outLongest, tries: tries.length, retries: tries.length - (run.result === 'won' ? 1 : 0), lowestSight: Math.round(lowest * 100) / 100, perTry: tries });
 }
 
+// ---- The Night Tail ----
+// Follows his route `back` metres behind; when the warning shows (after `react` seconds) hides
+// (doorway, cart or wall) or else crawls and stops; steps out when he walks on. `miss`: the chance of
+// not noticing a warning at all. When he bolts, runs straight at him.
+export function playTail(A, name, seed, maxTries = 3) {
+  const P = PERSONAS[name].tail, r = rng(seed * 7919 + 5), run = newRun(A, 'tail', name, seed), T = A.tail, dt = 1 / 30, tries = [];
+  for (let k = 0; k < maxTries; k++) {
+    window.__reseed(seed * 31 + k); T.action('retry'); // this seed's route
+    let myS = 0, cueAt = -1, missed = false, next = 0, hides = 0;
+    const start = run.t;
+    run.log('route', { what: T.route.nodes.join('>') });
+    while (T.status === 'tailing' && run.t - start < 300) {
+      const v = T.villain, p = T.p, R = T.route;
+      // my progress along his route: the nearest route point a little ahead of the last
+      for (let i = Math.floor(myS / 0.5), best = 1e9, n = Math.min(R.x.length, i + 40); i < n; i++) { const d = Math.hypot(R.x[i] - p.x, R.z[i] - p.z); if (d < best) { best = d; myS = Math.max(myS, i * 0.5); } }
+      const warned = v.state === 'cue' || v.state === 'look';
+      if (warned && cueAt < 0) { cueAt = run.t; missed = r() < P.miss; }
+      if (!warned) cueAt = -1;
+      if (v.state === 'bolt') {
+        if (run.t >= next) { T.walkTo(v.x, v.z, true); next = run.t + 0.3; }
+      } else if (warned && !missed && run.t - cueAt >= P.react) {
+        if (p.stance !== 'hidden' && p.stance !== 'wall') { const h = T.hide(); if (h) hides++; else { if (!p.crawl) T.crawl(); T.halt(); } }
+      } else if (!warned) {
+        if (p.stance === 'hidden' || p.stance === 'wall') T.hide();
+        if (p.crawl) T.crawl();
+        if (run.t >= next) {
+          const want = Math.max(myS, v.s - (T.sight.visible && R.len - v.s > 10 ? P.back : 3)); // out of sight, or near his door: close in
+          if (want > myS + 1) { const q = T.sampleRoute(R, want); T.walkTo(q.x, q.z, !!P.run && v.s - myS > P.back + 4); } else T.halt();
+          next = run.t + P.step;
+        }
+      }
+      A.step(dt); run.t += dt;
+    }
+    const tr = { try: k + 1, result: T.status === 'won' ? 'won' : T.why, s: Math.round((run.t - start) * 10) / 10, maxHeat: Math.round(T.stats.maxHeat), bolts: T.stats.bolts, looks: T.stats.looks, hides };
+    tries.push(tr); run.log('tail', { ...tr, info: T.status === 'won' });
+    if (T.status === 'won') break;
+    run.t += 3; // reading the card and pressing Try again
+  }
+  run.result = T.status === 'won' ? 'won' : 'gave up';
+  const last = tries[tries.length - 1];
+  return finish(run, { tries: tries.length, retries: tries.length - (run.result === 'won' ? 1 : 0), follow: last.s, maxHeat: Math.max(...tries.map((x) => x.maxHeat)), bolts: tries.reduce((a, x) => a + x.bolts, 0), perTry: tries, longestOut: 0 });
+}
+
 function finish(run, extra) {
   const gap = longestGap(run);
   delete run.log; delete run.wait; delete run.walk; delete run.go;
@@ -260,4 +306,4 @@ function finish(run, extra) {
   return { ...run, t: Math.round(run.t * 10) / 10, ...extra, longestNoInfo: chase ? Math.round(extra.longestOut * 10) / 10 : gap.s, longestNoInfoBetween: chase ? ['out of sight', 'back in sight'] : [gap.from, gap.to] };
 }
 
-export const PLAY = { dossier: playDossier, compass: playSeals, chase: playChase };
+export const PLAY = { dossier: playDossier, compass: playSeals, chase: playChase, tail: playTail };

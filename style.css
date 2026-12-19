@@ -285,3 +285,31 @@ body.heli #cBrake.on { background: #2f6fd0; border-color: #9cc2ff; box-shadow: 0
 .sheet #cases button.bonus[aria-pressed="true"] { border-style: solid; background: #e6ecf5; }
 #cases button.bonus .no { color: #2f5d8a; }
 #title .sheet button[hidden] { display: none; }
+
+/* The Night Tail mission (src/tail/tail.js): In Sight and Heat at the top right, the stance chip, Crawl and Hide at the bottom, a tag over him. */
+#tHeat, #tail, .tailhelp { display: none; }
+body.tailing #tail:not([hidden]) { display: block; }
+body.tailing #cSight { display: block; font-size: 11px; letter-spacing: 1px; min-width: 120px; }
+body.tailing #tHeat { display: block; font-size: 11px; letter-spacing: 1px; min-width: 120px; }
+body.tailing #tHeat .bar { width: auto; }
+body.tailing #tHeat.hot { box-shadow: 0 0 0 2px #d9502f; }
+body.tailing #tHeat.hot #tHeatL { color: #ff8a6a; }
+body.tailing #heat, body.tailing #touch, body.tailing #mini, body.tailing #leads, body.tailing #run, body.tailing .help:not(.tailhelp) { display: none; }
+body.tailing .tailhelp { display: block; top: calc(170px + env(safe-area-inset-top)); bottom: auto; }
+@media (hover: none), (pointer: coarse) { body.tailing .tailhelp { display: none; } }
+#tail { position: absolute; inset: 0; pointer-events: none; }
+#tail.carded > * { display: none; }
+#tail .ctag[hidden] { display: none; }
+#tail .ctag.warn { border-color: #ff7a5a; color: #ffb09a; }
+#tail .ctag.warn::after { border-top-color: #ff7a5a; }
+#tail .cpill { top: calc(128px + env(safe-area-inset-top)); }
+.tstance { position: absolute; left: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); padding: 5px 10px; border-radius: 10px; background: rgba(16, 20, 27, .78); font: 700 11px -apple-system, Helvetica, sans-serif; letter-spacing: 1px; color: #f4ecdc; }
+.tstance.dark { color: #9fb6e8; } .tstance.lit { color: #ffcf7a; } .tstance.hid { color: #9fe0a8; }
+.tbtns { position: absolute; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 10px; justify-content: space-between; }
+.tbtns button { flex: 1; max-width: 170px; min-height: 56px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(16, 20, 27, .82); color: #fff; font: 700 16px -apple-system, Helvetica, sans-serif; pointer-events: auto; touch-action: manipulation; }
+.tbtns button.on { background: #e8c45c; color: #1b1f26; border-color: #e8c45c; }
+#tHide.on { background: #3f7d4a; color: #fff; border-color: #9fe0a8; box-shadow: 0 0 18px rgba(120, 220, 140, .45); }
+.sheet #cases button.mission { border-style: dashed; background: #ece6f0; }
+.sheet #cases button.mission[aria-pressed="true"] { border-style: solid; background: #e2dbea; }
+#cases button.mission .no { color: #5a3d7a; }
+body.tailing #toast { bottom: calc(118px + env(safe-area-inset-bottom)); }

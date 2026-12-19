@@ -4,9 +4,9 @@
 const { test, expect } = require('@playwright/test');
 const { summarise, markdown, SEEDED } = require('./playtest/report.js');
 
-const URL = { dossier: '/index.html?case=dossier', compass: '/index.html?case=compass', chase: '/index.html' };
+const URL = { dossier: '/index.html?case=dossier', compass: '/index.html?case=compass', chase: '/index.html', tail: '/index.html?case=tail' };
 
-for (const mode of ['dossier', 'compass', 'chase']) {
+for (const mode of ['dossier', 'compass', 'chase', 'tail']) {
   test(`every persona plays ${mode} to an end, and a seed replays the same run`, async ({ page }) => {
     test.setTimeout(180000);
     const errors = [];
@@ -17,7 +17,7 @@ for (const mode of ['dossier', 'compass', 'chase']) {
     const runs = await page.evaluate(async (mode) => {
       const A = window.__agent; A.paused = true;
       const P = await import('/tests/playtest/drivers.js');
-      A.act(mode === 'chase' ? 'chase' : 'start');
+      A.act(mode === 'chase' || mode === 'tail' ? 'chase' : 'start');
       const out = ['novice', 'efficient', 'careless'].map((p) => P.PLAY[mode](A, p, 3));
       out.push(P.PLAY[mode](A, 'novice', 3)); // the same seed again
       return out;
@@ -30,13 +30,14 @@ for (const mode of ['dossier', 'compass', 'chase']) {
       expect(r.longestNoInfo).toBeGreaterThanOrEqual(0);
     }
     expect(efficient.result, 'the efficient player wins').toBe('won');
-    expect(efficient.t, 'and is quicker than the novice').toBeLessThan(novice.t);
+    if (mode !== 'tail') expect(efficient.t, 'and is quicker than the novice').toBeLessThan(novice.t); // the tail lasts as long as his walk
     // The same deal and the same steps (the crowd carries on between runs, so times can differ a little).
     const steps = (r) => r.events.map((e) => `${e.type} ${e.what || e.result || ''}`);
     expect(steps(again), 'a seed replays the same run').toEqual(steps(novice));
     if (mode === 'dossier') expect(novice.clues, 'the novice visits every lead').toBe(5);
     if (mode === 'compass') expect(efficient.firstRight).toBe(efficient.first);
     if (mode === 'chase') expect(efficient.perTry[0].lowestSight).toBeGreaterThan(0.5);
+    if (mode === 'tail') expect(efficient.tries, 'the careful follower wins first time').toBe(1);
     expect(errors).toEqual([]);
   });
 }

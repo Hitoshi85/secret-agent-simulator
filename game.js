@@ -17,6 +17,7 @@ import { makeSealView } from './src/case/sealview.js';
 import { makeNavaids } from './src/navaids.js';
 import { makeChase } from './src/chase/chase.js';
 import { makeHeli } from './src/heli/heli.js';
+import { makeTail } from './src/tail/tail.js';
 import { makeSessionLog, feedbackUrl } from './src/sessionlog.js';
 import { makeAudio } from './src/audio.js';
 
@@ -39,18 +40,18 @@ if (SPEED_VARIANTS[params.get('variant')]) agent.speedScale = SPEED_VARIANTS[par
 // the player leaves the title, so the pick never needs undoing.
 let def = pickCase(params.get('case')), caseView = null, navaids = null;
 let pending = null; // a case person or thing the agent is walking up to
-let bonus = null; // 'heli' when the title's picker chose the bonus night flight instead of a case
+let bonus = null; // 'heli' or 'tail' when the title's picker chose the night flight or the Night Tail mission instead of a case
 function pickTitleCase(id) {
   if (caseView) return false;
-  bonus = id === 'heli' ? 'heli' : null;
+  bonus = id === 'heli' || id === 'tail' ? id : null;
   if (!bonus) def = pickCase(id);
   const on = bonus || def.id;
   for (const b of document.querySelectorAll('#cases button')) b.setAttribute('aria-pressed', String(b.dataset.place === on));
-  document.getElementById('begin').textContent = bonus ? 'Take off' : 'Begin';
-  document.getElementById('start').hidden = !!bonus; // the night flight has no case to skip to
+  document.getElementById('begin').textContent = bonus === 'heli' ? 'Take off' : bonus === 'tail' ? 'Start the tail' : 'Begin';
+  document.getElementById('start').hidden = !!bonus; // the night flight and the tail have no case to skip to
   return on;
 }
-pickTitleCase(params.get('case') === 'heli' ? 'heli' : def.id);
+pickTitleCase(['heli', 'tail'].includes(params.get('case')) ? params.get('case') : def.id);
 function openCase() {
   if (caseView) return;
   caseView = def.kind === 'seals' ? makeSealView({ scene, def, agent }) : makeCaseView({ scene, crowd, def });
@@ -78,16 +79,19 @@ const audio = makeAudio();
 let lastHeat = 0; // a rise in Heat plays the sting
 let chase = null; // the opening car chase, built the first time it starts
 let heli = null; // the bonus night helicopter chase, built the first time it starts
+let tail = null; // the Night Tail mission in San Gimignano, built the first time it starts
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); fitCamera(camera, w, h);
   if (chase) chase.resize(w, h);
   if (heli) heli.resize(w, h);
+  if (tail) tail.resize(w, h);
 }
 addEventListener('resize', resize); resize();
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 function onTap(px, py, run = false) {
+  if (state.state === 'tail') { if (!state.paused) tail.tap(px, py, run); return; }
   if (state.state !== 'playing' || state.paused || state.map || caseView.sheetOpen()) return;
   const r = canvas.getBoundingClientRect();
   ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1);
@@ -111,6 +115,7 @@ function act(action, a, b, c) {
     case 'chase': {
       if (state.state !== 'title') return false;
       if (bonus === 'heli') return act('heli');
+      if (bonus === 'tail') return act('tail');
       openCase();
       if (!chase) { chase = makeChase({ renderer, toast, onDone: () => { state.state = 'title'; act('start'); } }); chase.resize(innerWidth, innerHeight); }
       state.state = 'chase'; show('title', false); chase.start(); return true;
@@ -119,6 +124,11 @@ function act(action, a, b, c) {
       if (state.state !== 'title') return false;
       if (!heli) { heli = makeHeli({ renderer, scene, sky, sun, hemi, toast, variant: params.get('variant'), onDone: () => { if (state.paused) act('pause'); state.state = 'title'; show('title', true); } }); heli.resize(innerWidth, innerHeight); }
       state.state = 'heli'; show('title', false); heli.start(); return true;
+    }
+    case 'tail': { // the Night Tail mission; it ends back on the title
+      if (state.state !== 'title') return false;
+      if (!tail) { tail = makeTail({ renderer, toast, variant: params.get('variant'), onSting: () => audio.sting(), onDone: () => { if (state.paused) act('pause'); state.state = 'title'; show('title', true); } }); tail.resize(innerWidth, innerHeight); }
+      state.state = 'tail'; show('title', false); tail.start(); return true;
     }
     case 'start': if (state.state === 'title' && !bonus) { openCase(); state.state = 'playing'; show('title', false); toCaseStart(); caseView.caseFile(); } return true;
     case 'pick': return state.state === 'title' && pickTitleCase(a); // the title's case picker
@@ -138,11 +148,12 @@ function act(action, a, b, c) {
     }
     case 'map': if (state.state !== 'playing') return false; state.map = !state.map; show('map', state.map); if (state.map) navaids.drawBig(); return state.map;
     case 'pause': {
-      if (state.state !== 'playing' && state.state !== 'chase' && state.state !== 'heli') return false;
+      if (!['playing', 'chase', 'heli', 'tail'].includes(state.state)) return false;
       state.paused = a === 'auto' ? true : !state.paused;
       show('paused', state.paused);
       if (chase) chase.pauseMap(state.state === 'chase' && state.paused);
       if (heli) heli.pauseMap(state.state === 'heli' && state.paused);
+      if (tail) tail.pauseMap(state.state === 'tail' && state.paused);
       document.getElementById('pause').textContent = state.paused ? '▶' : '❚❚';
       audio.pause(state.paused);
       return state.paused;
@@ -189,7 +200,9 @@ const soundLabel = (muted) => { document.getElementById('sound').textContent = m
 soundLabel(audio.muted);
 
 const runPill = document.getElementById('run');
-const readKeys = setupUI({ canvas, act, onTap, onDrag: (dx, dy) => { cam.yaw -= dx * 0.006; cam.pitch = Math.max(PITCH[0], Math.min(PITCH[1], cam.pitch + dy * 0.004)); cam.lastDrag = state.clock; } });
+const readKeys = setupUI({ canvas, act, onTap, onDrag: (dx, dy) => {
+  if (state.state === 'tail') { if (!state.paused) tail.drag(dx, dy); return; }
+  cam.yaw -= dx * 0.006; cam.pitch = Math.max(PITCH[0], Math.min(PITCH[1], cam.pitch + dy * 0.004)); cam.lastDrag = state.clock; } });
 
 // Advances the simulation by dt seconds (does nothing while paused or on the title), then notes
 // what changed in the session log.
@@ -203,6 +216,7 @@ function advance(dt) {
   if (state.state === 'chase') { if (!state.paused) chase.step(dt, innerWidth, innerHeight); audio.chase(chase); return; }
   audio.chase(null);
   if (state.state === 'heli') { if (!state.paused) heli.step(dt, innerWidth, innerHeight); return; }
+  if (state.state === 'tail') { if (!state.paused) { tail.step(dt, innerWidth, innerHeight, readKeys()); audio.walk(tail.p); } return; }
   if (state.state !== 'playing' || state.paused || state.map || caseView.sheetOpen()) { updateCamera(camera, agent, dt, state.clock); return; }
   state.clock += dt;
   const k = readKeys();
@@ -231,6 +245,7 @@ function advance(dt) {
 
 function render() {
   if (state.state === 'chase') { chase.render(); stats.frames++; stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; stats.textures = renderer.info.memory.textures; return; }
+  if (state.state === 'tail') { tail.render(); stats.frames++; stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; return; }
   if (state.state === 'heli') { heli.render(); stats.frames++; stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; return; }
   followSun(agent.x, agent.z);
   sky.position.copy(camera.position); // the sky always surrounds the camera
@@ -249,7 +264,7 @@ function frame(now) {
   if (!loop.paused) { step(dt); render(); }
   // The piano jazz plays all the time: full on the title and the cards, softer under the car and on foot.
   const driving = (state.state === 'chase' && chase && (chase.status === 'driving' || chase.status === 'count')) || (state.state === 'heli' && heli && (heli.status === 'flying' || heli.status === 'count'));
-  audio.bed(true, driving ? 0.55 : state.state === 'playing' && $id('title').hidden ? 0.7 : 1);
+  audio.bed(true, driving ? 0.55 : state.state === 'tail' && tail && tail.status === 'tailing' ? 0.5 : state.state === 'playing' && $id('title').hidden ? 0.7 : 1);
   requestAnimationFrame(frame);
 }
 cam.pitch = START.pitch; updateCamera(camera, agent, 0, 0, true);
@@ -259,7 +274,7 @@ requestAnimationFrame(frame);
 // Test hook (see CLAUDE.md). Keep it working when refactoring; add to it for new features.
 window.__agent = {
   state, stats, agent, crowd, act, step, render, cam, PLACES,
-  get case() { return caseView?.c; }, get caseView() { return caseView; }, get navaids() { return navaids; }, get caseId() { return def.id; }, audio, get chase() { return chase; }, get heli() { return heli; },
+  get case() { return caseView?.c; }, get caseView() { return caseView; }, get navaids() { return navaids; }, get caseId() { return def.id; }, audio, get chase() { return chase; }, get heli() { return heli; }, get tail() { return tail; },
   get paused() { return loop.paused; }, set paused(v) { loop.paused = v; last = performance.now(); },
   setPaused(v) { if (!!v !== state.paused) act('pause'); },
   sessionLog, walkable, findPath, areaAt, version: VERSION, faces: FACE_ATLAS,
