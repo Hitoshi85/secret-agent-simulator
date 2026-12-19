@@ -1,9 +1,11 @@
 // The Maui coast at sunset golden hour: a warm sky with the sun low over the island, a blue sea, reef shallows, green slopes rising to a volcano summit,
-// a beach with palms and dark lava rocks off the shore, and the marked drop zone over the water.
+// a beach with palms and dark lava rocks off the shore, channel buoys, the remote dock, and the marked
+// drop zone over the water.
 import * as THREE from 'three';
 import { skyTex } from '../world/textures.js';
 import { mergeByMaterial } from '../world/merge.js';
 import { coastX, height, DZ } from './drop.js';
+import { ROCKS, BUOYS, DOCK } from './boat.js';
 
 export const SUN = new THREE.Vector3(-600, 200, 120).normalize(); // low in the west, behind the island
 let seed = 11; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -43,8 +45,6 @@ export function buildIsland(scene) {
   lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); lg.computeVertexNormals();
   const land = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
   land.receiveShadow = true;
-  const reef = new THREE.Mesh(new THREE.PlaneGeometry(90, 9000), new THREE.MeshBasicMaterial({ color: '#6ab8a8', transparent: true, opacity: 0.45, depthWrite: false }));
-  reef.rotation.x = -Math.PI / 2; reef.position.set(40, 0.3, 0);
 
   // Palms along the beach and lava rocks just offshore, merged.
   const deco = new THREE.Group(), trunk = new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.9 }), leaf = new THREE.MeshStandardMaterial({ color: '#2f7a2a', roughness: 0.8 }), rock = new THREE.MeshStandardMaterial({ color: '#3a3330', roughness: 0.9, flatShading: true });
@@ -54,17 +54,24 @@ export function buildIsland(scene) {
     const z = -1500 + i * 18 + rand() * 8, x = coastX(z) - 18 - rand() * 40;
     for (const [geo, mat] of [[tg, trunk], [fg, leaf]]) { const o = new THREE.Mesh(geo, mat); o.position.set(x, height(x, z), z); o.rotation.set(0.1 * rand(), rand() * 6, 0.12 * rand()); deco.add(o); }
   }
-  for (let i = 0; i < 40; i++) {
-    const z = -900 + rand() * 1400, x = coastX(z) + 10 + rand() * 60, s = 2 + rand() * 6;
-    const o = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rock); o.position.set(x, s * 0.2, z); o.rotation.set(rand(), rand(), 0); deco.add(o);
-  }
+  for (const [x, z, s] of ROCKS) { const o = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rock); o.position.set(x, s * 0.2, z); o.rotation.set(rand(), rand(), 0); deco.add(o); }
+  // Channel buoys and the remote dock: a plank pier on posts out from the beach, a hut at its root.
+  const red = new THREE.MeshStandardMaterial({ color: '#c8322b', roughness: 0.6 }), green = new THREE.MeshStandardMaterial({ color: '#2f8a3a', roughness: 0.6 });
+  const bg = new THREE.CylinderGeometry(0.5, 0.7, 1.8, 8);
+  for (const [x, z, c] of BUOYS) { const o = new THREE.Mesh(bg, c === 'red' ? red : green); o.position.set(x, 0.6, z); deco.add(o); }
+  const wood = new THREE.MeshStandardMaterial({ color: '#8a6a45', roughness: 0.9 }), post = new THREE.MeshStandardMaterial({ color: '#5a4430', roughness: 0.9 });
+  const cx = coastX(DOCK.z), pg = new THREE.CylinderGeometry(0.2, 0.2, 4);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(DOCK.len + 6, 0.3, 4), wood); deck.position.set(cx + (DOCK.len - 6) / 2, 1.4, DOCK.z); deco.add(deck);
+  for (let x = cx - 4; x <= cx + DOCK.len; x += 4) for (const s of [-1.8, 1.8]) { const o = new THREE.Mesh(pg, post); o.position.set(x, -0.4, DOCK.z + s); deco.add(o); }
+  const hut = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 4), new THREE.MeshStandardMaterial({ color: '#d8c7a0', roughness: 0.9 })); hut.position.set(cx - 9, height(cx - 9, DOCK.z) + 1.5, DOCK.z - 6); deco.add(hut);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4, 1.6, 4), new THREE.MeshStandardMaterial({ color: '#6a3a2a', roughness: 0.9 })); roof.position.set(cx - 9, hut.position.y + 2.3, DOCK.z - 6); roof.rotation.y = Math.PI / 4; deco.add(roof);
   // The drop zone: a gold ring on the water and a faint column of light above it.
   const zone = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.RingGeometry(DZ.r * 0.9, DZ.r, 48), new THREE.MeshBasicMaterial({ color: '#e9c95a', transparent: true, opacity: 0.85, side: THREE.DoubleSide, fog: false, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 2;
   const column = new THREE.Mesh(new THREE.CylinderGeometry(DZ.r * 0.95, DZ.r * 0.95, 1600, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#e9c95a', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   column.position.y = 800; zone.add(ring, column); zone.position.set(DZ.x, 0, DZ.z);
-  scene.add(sea, land, reef, mergeByMaterial(deco), zone);
+  scene.add(sea, land, mergeByMaterial(deco), zone);
   const sunAt = (cam) => { disc.position.copy(cam).addScaledVector(SUN, 7000); };
   return { sky, sun, zone, sunAt };
 }
