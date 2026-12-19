@@ -186,7 +186,7 @@ body.chasing #chase:not([hidden]) { display: block; }
 body.chasing #heat, body.chasing #touch, body.chasing #mini, body.chasing #leads, body.chasing #hint, body.chasing #run, body.chasing .help:not(.chasehelp) { display: none; }
 body.chasing .chasehelp { display: block; }
 @media (hover: none), (pointer: coarse) { body.chasing .chasehelp { display: none; } }
-#cSight #cSightN { float: right; }
+#cSight #cSightN { float: right; margin-left: 8px; }
 #cSight .bar { width: auto; }
 #cSight .bar i { background: linear-gradient(90deg, #7fb069, #e8c45c); }
 #cSight.alarm { box-shadow: 0 0 0 2px #d9502f; }
